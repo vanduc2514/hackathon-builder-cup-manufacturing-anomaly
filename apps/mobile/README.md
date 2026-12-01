@@ -15,6 +15,11 @@ cd apps/mobile && npm install && npm run dev
 
 `/api/*` is proxied to the FastAPI backend at `$API_PROXY_TARGET` (default `http://localhost:8000`, see `vite.config.ts`). Always use relative URLs in code. Start the backend first (`mise run backend`) to get live incident updates.
 
+## Device frame and PWA
+
+- Phones, tablets (any window up to 1024 px wide, or a touch-only screen of any size) and the installed app show the app full-screen. Only a desktop browser with a mouse wraps it in the iPhone-style demo frame (`MobileDeviceFrame.tsx`).
+- The production build is an installable PWA (`vite-plugin-pwa`, config in `vite.config.ts`): a web app manifest, icons `public/pwa-*.png` and a Workbox service worker that precaches the app shell and updates itself. `/api/*` (REST, SSE, Gemini Live WebSocket) is never served from the cache. Install it from the browser menu: "Add to Home Screen" on iOS Safari, "Install app" on Android Chrome. The service worker is only active in `npm run build` / `npm run preview` output, not in the dev server.
+
 ## Layout
 
 ```

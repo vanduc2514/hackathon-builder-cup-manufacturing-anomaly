@@ -10,12 +10,24 @@ One Firebase project (`$GCP_PROJECT_ID`) with two Hosting sites:
 |---|---|---|---|---|
 | Plant Ops dashboard | `apps/web` | `apps/web/dist` | `kaizen-lab-web` | `web` |
 | Technician mobile app | `apps/mobile` | `apps/mobile/dist` | `kaizen-lab-mobile` | `mobile` |
+| Standalone mobile AR webapp | `apps/ar` | `apps/ar/dist` | `kaizen-lab-ar` | `ar` |
 
-Sites are created by `mise run infra:apply` (`google_firebase_hosting_site.apps`; `<TF_VAR_global_prefix>-web` / `-mobile`, prefix `kaizen-lab` set in `mise.toml`). `mise run firebase:targets` writes a local, gitignored `.firebaserc` mapping the `web` / `mobile` targets to the sites from `terraform output hosting_sites`.
+Sites are created by `mise run infra:apply` (`google_firebase_hosting_site.apps`; `<TF_VAR_global_prefix>-web` / `-mobile`, prefix `kaizen-lab` set in `mise.toml`). `mise run firebase:targets` writes a local, gitignored `.firebaserc` mapping the `web` / `mobile` / `factory` / `demo` / `ar` targets to the sites from `terraform output hosting_sites`.
 
 `firebase.json` (repo root) rewrites `/api/**` (both sites) and `/health` (web only) to Cloud Run `kaizen-backend` in `asia-southeast1`, falls back to `/index.html`, and caches `/assets/**` immutably.
 
 Deploy: `mise run deploy:frontend` runs `deploy:web` and `deploy:mobile`; each installs npm deps, builds the app with `VITE_STREAM_ORIGIN` set to `terraform output service_url`, then runs `firebase deploy --only hosting:<target>`.
+
+## Standalone AR webapp (`apps/ar`)
+
+`apps/ar` is a self-contained mobile AR app (React + Vite + Three.js) with no dependency on the plant backend. It composites the live camera feed and a 3D AR object onto one canvas, then publishes that canvas as a native `MediaStream` through two independent paths to the AR sink:
+
+- **WebRTC** — publisher/viewer SDP + ICE relayed over `/api/ar/ws/signal/{stream_id}`.
+- **WebSocket chunk relay** — `MediaRecorder` chunks over `/api/ar/ws/ingest/{stream_id}`, replayed to viewers through `/api/ar/ws/watch/{stream_id}` (MediaSource) and downloadable as the buffered container from `/api/ar/streams/{stream_id}/recording`.
+
+Every 5 seconds the app captures a compressed JPEG of the AR composite into `localStorage` (`kaizen_ar_logs`, `kaizen_ar_screenshots`) and pushes it to the sink as telemetry. Inspect them at `/logs`; watch the received feed at `/sink`. Opening `/` clears the stored artifacts for a fresh session.
+
+Deploy order: `mise run infra:apply` (creates `kaizen-ar-sink` and the `kaizen-lab-ar` Hosting site) → `mise run deploy:ar:sink` → `mise run deploy:ar`. `deploy:ar` builds with `VITE_AR_SINK_ORIGIN` set to `terraform output -raw ar_sink_service_url`, so the app talks to Cloud Run directly (Hosting rewrites cannot carry WebSockets). The sink keeps streams in process memory and is pinned to one Cloud Run instance; `CORS_ORIGINS` allows the `ar` site origins.
 
 ## Backend link
 

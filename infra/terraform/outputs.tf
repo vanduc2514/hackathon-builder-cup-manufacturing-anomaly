@@ -50,3 +50,12 @@ output "hosting_sites" {
 output "hosting_urls" {
   value = local.hosting_urls
 }
+
+output "ar_sink_service_url" {
+  description = "Cloud Run AR Video Sink URL."
+  value       = google_cloud_run_v2_service.ar_sink.uri
+}
+
+output "ar_sink_service_name" {
+  value = google_cloud_run_v2_service.ar_sink.name
+}

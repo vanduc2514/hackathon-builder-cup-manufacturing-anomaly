@@ -157,3 +157,9 @@ variable "factory_operator_password" {
   sensitive   = true
   default     = ""
 }
+
+variable "ar_sink_service_name" {
+  description = "Cloud Run service name for the standalone AR Video Sink."
+  type        = string
+  default     = "kaizen-ar-sink"
+}

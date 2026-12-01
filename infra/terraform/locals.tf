@@ -36,6 +36,7 @@ locals {
     mobile  = "${var.global_prefix}-mobile"
     factory = "${var.global_prefix}-factory"
     demo    = "${var.global_prefix}-demo"
+    ar      = "${var.global_prefix}-ar"
   }
   hosting_urls = { for target, site in local.hosting_sites : target => "https://${site}.web.app" }
 

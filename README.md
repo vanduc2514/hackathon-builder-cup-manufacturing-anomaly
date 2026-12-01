@@ -140,12 +140,16 @@ mise run build          # production build of apps/web + apps/mobile
 mise run typecheck      # tsc --noEmit for both apps
 mise run web:preview    # serve apps/web/dist on :3000
 mise run mobile:preview # serve apps/mobile/dist on :3001
+mise run ar:sink:dev    # AR video sink (FastAPI) on :8020
+mise run ar:dev         # mobile AR webapp on :3004 (/api/ar → :8020)
+mise run ar:build       # production build of apps/ar
 ```
 
 ### Deployment
 
 - Backend: `mise run deploy:backend` builds the container and deploys it to Cloud Run.
 - Frontend hosting (`apps/web`, `apps/mobile`) is documented in [`docs/deployment-frontend.md`](docs/deployment-frontend.md) (not yet automated).
+- Standalone AR webapp: `mise run deploy:ar:sink` (Cloud Run `kaizen-ar-sink`) then `mise run deploy:ar` (Firebase Hosting target `ar`); see [`docs/deployment-frontend.md`](docs/deployment-frontend.md#standalone-ar-webapp-appsar).
 
 ---
 

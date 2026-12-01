@@ -49,8 +49,8 @@ TF_VAR_global_prefix = "kaizen-lab"
 
 # Install everything — backend pip deps + npm deps of both frontend apps
 [tasks.install]
-description = "Install all dependencies (backend + apps/web + apps/mobile + simulator/ui + apps/demo)"
-depends = ["install:backend", "install:web", "install:mobile", "install:factory", "install:demo"]
+description = "Install all dependencies (backend + apps/web + apps/mobile + simulator/ui + apps/demo + apps/ar)"
+depends = ["install:backend", "install:web", "install:mobile", "install:factory", "install:demo", "install:ar"]
 
 [tasks."install:backend"]
 description = "Install backend Python dependencies"
@@ -417,13 +417,14 @@ description = "Upload data/knowledge_base to GCS and import it into the Vertex A
 run = ': "${TF_VAR_project_id:?set TF_VAR_project_id in mise.local.toml}" && python scripts/import_knowledge_base.py --project "$TF_VAR_project_id" --bucket "$(terraform -chdir=infra/terraform output -raw kb_bucket)"'
 
 [tasks."firebase:targets"]
-description = "Map firebase.json hosting targets web/mobile/factory/demo to the Terraform-managed sites (.firebaserc)"
+description = "Map firebase.json hosting targets web/mobile/factory/demo/ar to the Terraform-managed sites (.firebaserc)"
 run = [
   ': "${TF_VAR_project_id:?set TF_VAR_project_id in mise.local.toml}" && rm -f .firebaserc',
   'firebase target:apply hosting web "$(terraform -chdir=infra/terraform output -json hosting_sites | jq -r .web)" --project "$TF_VAR_project_id"',
   'firebase target:apply hosting mobile "$(terraform -chdir=infra/terraform output -json hosting_sites | jq -r .mobile)" --project "$TF_VAR_project_id"',
   'firebase target:apply hosting factory "$(terraform -chdir=infra/terraform output -json hosting_sites | jq -r .factory)" --project "$TF_VAR_project_id"',
   'firebase target:apply hosting demo "$(terraform -chdir=infra/terraform output -json hosting_sites | jq -r .demo)" --project "$TF_VAR_project_id"',
+  'firebase target:apply hosting ar "$(terraform -chdir=infra/terraform output -json hosting_sites | jq -r .ar)" --project "$TF_VAR_project_id"',
 ]
 
 [tasks."deploy:web"]
@@ -481,3 +482,44 @@ run = "bash scripts/deploy_cloud_run.sh --service-name kaizen-factory --dockerfi
 [tasks."deploy:factory:container:dry"]
 description = "Dry-run validation of factory container build and Cloud Run deployment"
 run = "bash scripts/deploy_cloud_run.sh --service-name kaizen-factory --dockerfile simulator/Dockerfile --dry-run"
+
+# =============================================================================
+# AR Video Sink — Standalone Cloud Run Service & Mobile AR Webapp
+# =============================================================================
+
+[tasks."install:ar"]
+description = "Install apps/ar npm dependencies"
+dir = "{{config_root}}/apps/ar"
+run = "npm install"
+
+[tasks."ar:dev"]
+description = "Start AR webapp Vite dev server (apps/ar, :3004, /api/ar proxied to ar_sink)"
+dir = "{{config_root}}/apps/ar"
+run = "npm run dev -- --port 3004 --strictPort"
+
+[tasks."ar:build"]
+description = "Typecheck + production build of apps/ar (apps/ar/dist)"
+dir = "{{config_root}}/apps/ar"
+run = "npm run build"
+
+[tasks."ar:typecheck"]
+description = "TypeScript typecheck of apps/ar"
+dir = "{{config_root}}/apps/ar"
+run = "npm run typecheck"
+
+[tasks."ar:sink:dev"]
+description = "Start standalone AR video sink FastAPI server (:8020)"
+run = "PYTHONPATH=. uvicorn ar_sink.server:app --host 0.0.0.0 --port 8020 --reload"
+
+[tasks."deploy:ar:sink"]
+description = "Build the AR sink image, push it and roll kaizen-ar-sink on Cloud Run"
+run = "bash scripts/deploy_cloud_run.sh --service-name kaizen-ar-sink --dockerfile ar_sink/Dockerfile"
+
+[tasks."deploy:ar"]
+description = "Build apps/ar against the Cloud Run sink origin and deploy it to Firebase Hosting (target ar)"
+depends = ["firebase:targets"]
+run = [
+  { task = "install:ar" },
+  'sink_origin="$(terraform -chdir=infra/terraform output -raw ar_sink_service_url)" && cd apps/ar && VITE_AR_SINK_ORIGIN="$sink_origin" npm run build',
+  'firebase deploy --only hosting:ar --project "$TF_VAR_project_id"',
+]

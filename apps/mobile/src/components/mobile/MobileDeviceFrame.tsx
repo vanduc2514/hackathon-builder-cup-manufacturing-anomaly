@@ -10,21 +10,25 @@ function fitScale(top: number): number {
   return Math.max(0.55, Math.min(1, available / PHONE_H));
 }
 
-/** Viewports at or below this width are real phones: render the app without the demo chassis. */
-const PHONE_VIEWPORT_QUERY = '(max-width: 520px)';
+/**
+ * Phones, tablets (narrow windows or touch-only screens of any size) and the installed PWA render
+ * the app full-screen; only a desktop browser with a mouse gets the demo chassis.
+ */
+const BARE_VIEWPORT_QUERY =
+  '(max-width: 1024px), (hover: none) and (pointer: coarse), (display-mode: standalone)';
 
-function useIsPhoneViewport(): boolean {
-  const [isPhone, setIsPhone] = useState<boolean>(() => window.matchMedia(PHONE_VIEWPORT_QUERY).matches);
+function useIsBareViewport(): boolean {
+  const [isBare, setIsBare] = useState<boolean>(() => window.matchMedia(BARE_VIEWPORT_QUERY).matches);
 
   useEffect(() => {
-    const query = window.matchMedia(PHONE_VIEWPORT_QUERY);
-    const onChange = (event: MediaQueryListEvent) => setIsPhone(event.matches);
-    setIsPhone(query.matches);
+    const query = window.matchMedia(BARE_VIEWPORT_QUERY);
+    const onChange = (event: MediaQueryListEvent) => setIsBare(event.matches);
+    setIsBare(query.matches);
     query.addEventListener('change', onChange);
     return () => query.removeEventListener('change', onChange);
   }, []);
 
-  return isPhone;
+  return isBare;
 }
 
 interface MobileDeviceFrameProps {
@@ -35,7 +39,7 @@ interface MobileDeviceFrameProps {
 }
 
 /**
- * Presents the technician app full-screen on a phone viewport, or inside an iPhone-style
+ * Presents the technician app full-screen on a phone or tablet, or inside an iPhone-style
  * chassis on the desktop demo page.
  */
 export default function MobileDeviceFrame({
@@ -43,10 +47,10 @@ export default function MobileDeviceFrame({
   history,
   children,
 }: MobileDeviceFrameProps): React.ReactElement {
-  const isPhone = useIsPhoneViewport();
+  const isBare = useIsBareViewport();
   const content = children ?? <MobileApp incident={incident} history={history} />;
 
-  if (isPhone) {
+  if (isBare) {
     return (
       <div className="m-bare" style={{ position: 'fixed', inset: 0, background: '#eef1f8' }}>
         {content}

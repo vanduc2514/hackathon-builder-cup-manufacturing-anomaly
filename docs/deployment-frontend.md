@@ -10,12 +10,28 @@ One Firebase project (`$GCP_PROJECT_ID`) with two Hosting sites:
 |---|---|---|---|---|
 | Plant Ops dashboard | `apps/web` | `apps/web/dist` | `kaizen-lab-web` | `web` |
 | Technician mobile app | `apps/mobile` | `apps/mobile/dist` | `kaizen-lab-mobile` | `mobile` |
+| Standalone mobile AR webapp | `apps/ar` | `apps/ar/dist` | `kaizen-lab-ar` | `ar` |
 
-Sites are created by `mise run infra:apply` (`google_firebase_hosting_site.apps`; `<TF_VAR_global_prefix>-web` / `-mobile`, prefix `kaizen-lab` set in `mise.toml`). `mise run firebase:targets` writes a local, gitignored `.firebaserc` mapping the `web` / `mobile` targets to the sites from `terraform output hosting_sites`.
+Sites are created by `mise run infra:apply` (`google_firebase_hosting_site.apps`; `<TF_VAR_global_prefix>-web` / `-mobile`, prefix `kaizen-lab` set in `mise.toml`). `mise run firebase:targets` writes a local, gitignored `.firebaserc` mapping the `web` / `mobile` / `factory` / `demo` / `ar` targets to the sites from `terraform output hosting_sites`.
 
 `firebase.json` (repo root) rewrites `/api/**` (both sites) and `/health` (web only) to Cloud Run `kaizen-backend` in `asia-southeast1`, falls back to `/index.html`, and caches `/assets/**` immutably.
 
 Deploy: `mise run deploy:frontend` runs `deploy:web` and `deploy:mobile`; each installs npm deps, builds the app with `VITE_STREAM_ORIGIN` set to `terraform output service_url`, then runs `firebase deploy --only hosting:<target>`.
+
+## Standalone AR webapp (`apps/ar`)
+
+`apps/ar` is a self-contained mobile AR app (React + Vite + Three.js) with no dependency on the plant backend. It runs a **WebXR `immersive-ar`** session with real surface hit-testing:
+
+- **True AR** — `navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['hit-test'] })` hands the camera passthrough and pose tracking to the platform (ARCore on Android). The runtime composites the live camera; the app only renders its 3D content.
+- **Surface mapping** — a hit-test source is sampled every XR frame and drives a ring reticle. Tapping (`select`) anchors the object to the detected plane, so it stays put in the real world as the phone moves.
+- **Real-world scale** — every model is normalised to a 0.3 m height and rests its bounding box on the plane, with a contact shadow. Size is adjustable in the dock (12–90 cm).
+- **Overlay UI** — the HUD is delivered through `dom-overlay`, so the object picker, size stepper, re-place and exit controls stay usable inside the immersive session.
+
+Support is checked with `navigator.xr.isSessionSupported('immersive-ar')`. Chrome on Android with ARCore is required; iOS Safari does not implement WebXR AR, so the app shows an explicit unsupported message instead of pretending to track.
+
+Deploy: `mise run infra:apply` creates the `kaizen-lab-ar` Hosting site, then `mise run deploy:ar` builds and deploys to the `ar` target.
+
+The standalone video sink (`ar_sink/`, Cloud Run `kaizen-ar-sink`) is still provisioned but **disconnected** from the webapp: WebXR camera passthrough is composited by the system and cannot be captured into a canvas `MediaStream`. Re-enable it only if the streaming feature returns.
 
 ## Backend link
 

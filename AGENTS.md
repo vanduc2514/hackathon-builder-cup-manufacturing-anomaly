@@ -66,7 +66,10 @@ This file is the authoritative reference for AI coding agents and human contribu
 │   │   ├── vite.config.ts      # Dev proxy: /api (+ WebSocket) → $API_PROXY_TARGET
 │   │   └── package.json
 │   ├── demo/                   # 3D System Topology demo (React + Vite + three.js, :3003)
+│   ├── ar/                     # Standalone mobile AR webapp: WebXR immersive-ar + surface hit-testing (:3004)
 │   └── video/                  # Remotion demo video (prod footage + Gemini TTS voiceover); see apps/video/README.md
+│
+├── ar_sink/                    # Standalone FastAPI video sink (Cloud Run kaizen-ar-sink, :8020); currently disconnected from apps/ar
 │
 ├── data/
 │   ├── datasets/               # Raw / mock sensor and traceability data
@@ -124,7 +127,7 @@ async def inspect(defect_rate: float) -> AgentFinding:
 - **Props:** Strongly typed via interfaces. Destructure props in the function signature.
 - **State:** Local `useState<T>` / `useReducer` for UI-only state. Global incident state comes via the SSE hook — do not duplicate it in Redux/Zustand unless the app grows to need it.
 - **API calls:** All `/api/*` calls are proxied by Vite in dev and by the server in prod. Never hardcode `localhost:8000` in component code — use relative paths.
-- **Package manager:** npm only (Node pinned by mise). Every frontend app (`apps/web`, `apps/mobile`, `apps/demo`, `simulator/ui`) commits its `package-lock.json`; commit the updated lock with any dependency change. Docker builds use `npm ci`. Never add `pnpm-lock.yaml` or `yarn.lock`.
+- **Package manager:** npm only (Node pinned by mise). Every frontend app (`apps/web`, `apps/mobile`, `apps/demo`, `apps/ar`, `simulator/ui`) commits its `package-lock.json`; commit the updated lock with any dependency change. Docker builds use `npm ci`. Never add `pnpm-lock.yaml` or `yarn.lock`.
 
 ```tsx
 // Good

@@ -1,7 +1,7 @@
 {
   "name": "kaizen-ar-webapp",
   "version": "0.1.0",
-  "description": "Standalone Mobile AR 3D WebApp with native video feed streaming to Cloud Run sink and 5s localStorage verification",
+  "description": "Standalone mobile AR webapp: WebXR immersive-ar with surface hit-testing",
   "type": "module",
   "scripts": {
     "dev": "vite",

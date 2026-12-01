@@ -493,7 +493,7 @@ dir = "{{config_root}}/apps/ar"
 run = "npm install"
 
 [tasks."ar:dev"]
-description = "Start AR webapp Vite dev server (apps/ar, :3004, /api/ar proxied to ar_sink)"
+description = "Start the WebXR AR webapp Vite dev server (apps/ar, :3004)"
 dir = "{{config_root}}/apps/ar"
 run = "npm run dev -- --port 3004 --strictPort"
 
@@ -516,10 +516,10 @@ description = "Build the AR sink image, push it and roll kaizen-ar-sink on Cloud
 run = "bash scripts/deploy_cloud_run.sh --service-name kaizen-ar-sink --dockerfile ar_sink/Dockerfile"
 
 [tasks."deploy:ar"]
-description = "Build apps/ar against the Cloud Run sink origin and deploy it to Firebase Hosting (target ar)"
+description = "Build apps/ar (WebXR) and deploy it to Firebase Hosting (target ar)"
 depends = ["firebase:targets"]
 run = [
   { task = "install:ar" },
-  'sink_origin="$(terraform -chdir=infra/terraform output -raw ar_sink_service_url)" && cd apps/ar && VITE_AR_SINK_ORIGIN="$sink_origin" npm run build',
+  'cd apps/ar && npm run build',
   'firebase deploy --only hosting:ar --project "$TF_VAR_project_id"',
 ]

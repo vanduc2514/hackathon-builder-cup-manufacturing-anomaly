@@ -20,15 +20,18 @@ Deploy: `mise run deploy:frontend` runs `deploy:web` and `deploy:mobile`; each i
 
 ## Standalone AR webapp (`apps/ar`)
 
-`apps/ar` is a self-contained mobile AR app (React + Vite + Three.js) with no dependency on the plant backend. It composites the live camera feed and a 3D AR object onto one canvas, then publishes that canvas as a native `MediaStream` through two independent paths to the AR sink:
+`apps/ar` is a self-contained mobile AR app (React + Vite + Three.js) with no dependency on the plant backend. It runs a **WebXR `immersive-ar`** session with real surface hit-testing:
 
-- **Tap-to-anchor** — the object is placed by raycasting the tap through the virtual camera onto a ground plane and is normalised to a real-world height (~0.34 m), with a contact shadow and reticle so it rests on the surface. Device motion (Android) or drag (all devices) rotates the camera, so the object stays pinned while the view moves.
-- **WebRTC** — publisher/viewer SDP + ICE relayed over `/api/ar/ws/signal/{stream_id}`.
-- **WebSocket chunk relay** — `MediaRecorder` chunks over `/api/ar/ws/ingest/{stream_id}`, replayed to viewers through `/api/ar/ws/watch/{stream_id}` (MediaSource) and downloadable as the buffered container from `/api/ar/streams/{stream_id}/recording`.
+- **True AR** — `navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['hit-test'] })` hands the camera passthrough and pose tracking to the platform (ARCore on Android). The runtime composites the live camera; the app only renders its 3D content.
+- **Surface mapping** — a hit-test source is sampled every XR frame and drives a ring reticle. Tapping (`select`) anchors the object to the detected plane, so it stays put in the real world as the phone moves.
+- **Real-world scale** — every model is normalised to a 0.3 m height and rests its bounding box on the plane, with a contact shadow. Size is adjustable in the dock (12–90 cm).
+- **Overlay UI** — the HUD is delivered through `dom-overlay`, so the object picker, size stepper, re-place and exit controls stay usable inside the immersive session.
 
-Every 5 seconds the app captures a compressed JPEG of the AR composite into `localStorage` (`kaizen_ar_logs`, `kaizen_ar_screenshots`) and pushes it to the sink as telemetry. Inspect them at `/logs`; watch the received feed at `/sink`. Opening `/` clears the stored artifacts for a fresh session.
+Support is checked with `navigator.xr.isSessionSupported('immersive-ar')`. Chrome on Android with ARCore is required; iOS Safari does not implement WebXR AR, so the app shows an explicit unsupported message instead of pretending to track.
 
-Deploy order: `mise run infra:apply` (creates `kaizen-ar-sink` and the `kaizen-lab-ar` Hosting site) → `mise run deploy:ar:sink` → `mise run deploy:ar`. `deploy:ar` builds with `VITE_AR_SINK_ORIGIN` set to `terraform output -raw ar_sink_service_url`, so the app talks to Cloud Run directly (Hosting rewrites cannot carry WebSockets). The sink keeps streams in process memory and is pinned to one Cloud Run instance; `CORS_ORIGINS` allows the `ar` site origins.
+Deploy: `mise run infra:apply` creates the `kaizen-lab-ar` Hosting site, then `mise run deploy:ar` builds and deploys to the `ar` target.
+
+The standalone video sink (`ar_sink/`, Cloud Run `kaizen-ar-sink`) is still provisioned but **disconnected** from the webapp: WebXR camera passthrough is composited by the system and cannot be captured into a canvas `MediaStream`. Re-enable it only if the streaming feature returns.
 
 ## Backend link
 

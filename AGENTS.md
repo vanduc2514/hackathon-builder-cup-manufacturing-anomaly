@@ -66,10 +66,10 @@ This file is the authoritative reference for AI coding agents and human contribu
 │   │   ├── vite.config.ts      # Dev proxy: /api (+ WebSocket) → $API_PROXY_TARGET
 │   │   └── package.json
 │   ├── demo/                   # 3D System Topology demo (React + Vite + three.js, :3003)
-│   ├── ar/                     # Standalone mobile AR webapp: camera + 3D overlay → native MediaStream sink (:3004)
+│   ├── ar/                     # Standalone mobile AR webapp: WebXR immersive-ar + surface hit-testing (:3004)
 │   └── video/                  # Remotion demo video (prod footage + Gemini TTS voiceover); see apps/video/README.md
 │
-├── ar_sink/                    # Standalone FastAPI WebRTC/WebSocket video sink for apps/ar (Cloud Run kaizen-ar-sink, :8020)
+├── ar_sink/                    # Standalone FastAPI video sink (Cloud Run kaizen-ar-sink, :8020); currently disconnected from apps/ar
 │
 ├── data/
 │   ├── datasets/               # Raw / mock sensor and traceability data

@@ -1,15 +1,15 @@
 import React from 'react';
 import { useIncidentStream } from '../../hooks/useIncidentStream';
-import MobileDeviceFrame from './MobileDeviceFrame';
+import MobileApp from './MobileApp';
 import { StreamStatusContext } from './streamStatusContext';
 
-/** Signed-in device: opens the incident stream (needs the token) and renders the app in its chassis. */
+/** Signed-in webapp: opens the incident stream (needs the token) and renders the app. */
 export default function IncidentDevice(): React.ReactElement {
   const { incident, history, status } = useIncidentStream();
 
   return (
     <StreamStatusContext.Provider value={status}>
-      <MobileDeviceFrame incident={incident} history={history} />
+      <MobileApp incident={incident} history={history} />
     </StreamStatusContext.Provider>
   );
 }

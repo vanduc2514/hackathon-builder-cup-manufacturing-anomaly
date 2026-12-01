@@ -12,8 +12,6 @@ ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 DRY_RUN=false
 BUILD_ONLY=false
-# docker = build locally then push; cloudbuild = let Google Cloud Build build and push.
-BUILD_MODE="${BUILD_MODE:-docker}"
 
 PROJECT_ID="${TF_VAR_project_id:-${PROJECT_ID:-}}"
 REGION="${GCP_REGION:-asia-southeast1}"
@@ -21,10 +19,6 @@ SERVICE_NAME="${SERVICE_NAME:-kaizen-backend}"
 REPO_NAME="${ARTIFACT_REPO:-kaizen-agent}"
 IMAGE_TAG="${IMAGE_TAG:-$(git -C "$ROOT_DIR" rev-parse --short HEAD)}"
 DOCKERFILE="${DOCKERFILE:-${ROOT_DIR}/Dockerfile}"
-# Build context defaults to the repo root; frontends with their own package.json build from their own dir.
-CONTEXT_DIR="${CONTEXT_DIR:-${ROOT_DIR}}"
-# Health probe path differs per service (/health for FastAPI, /healthz for the nginx webapp).
-HEALTH_PATH="${HEALTH_PATH:-/health}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -60,27 +54,12 @@ while [[ $# -gt 0 ]]; do
       DOCKERFILE="$2"
       shift 2
       ;;
-    --context)
-      CONTEXT_DIR="$2"
-      shift 2
-      ;;
-    --cloud-build)
-      BUILD_MODE="cloudbuild"
-      shift
-      ;;
-    --health-path)
-      HEALTH_PATH="$2"
-      shift 2
-      ;;
     --help|-h)
       echo "Usage: $0 [OPTIONS]"
       echo "Infrastructure (service, repo, IAM) is provisioned by Terraform: mise run infra:apply"
       echo "Options:"
       echo "  --dry-run              Print build, push, and rollout commands without executing"
       echo "  --build-only           Build Docker container locally without pushing or deploying"
-      echo "  --cloud-build          Build in Google Cloud Build instead of local Docker"
-      echo "  --context <DIR>        Docker build context (default: repo root)"
-      echo "  --health-path <PATH>   Post-deploy probe path (default: /health)"
       echo "  --project <ID>         Google Cloud Project ID (default: \$TF_VAR_project_id)"
       echo "  --region <REGION>      Cloud Run region (default: asia-southeast1)"
       echo "  --service-name <NAME>  Cloud Run service name (default: kaizen-backend)"
@@ -125,39 +104,26 @@ echo "Project ID:        ${PROJECT_ID}"
 echo "Region:            ${REGION}"
 echo "Service Name:      ${SERVICE_NAME}"
 echo "Container Image:   ${IMAGE_URI}"
-echo "Build Mode:        ${BUILD_MODE}"
-echo "Build Context:     ${CONTEXT_DIR}"
 echo "Dry Run Mode:      ${DRY_RUN}"
 echo "============================================================================="
 
 # Step 1: Build container image (Cloud Run is amd64; dev machines are arm64 Macs)
 echo "--- Step 1: Building Production Docker Container ---"
-if [[ "$BUILD_MODE" == "cloudbuild" ]]; then
-  log_exec gcloud builds submit \
-    --tag "${IMAGE_URI}" \
-    --project "${PROJECT_ID}" \
-    "${CONTEXT_DIR}"
-else
-  log_exec docker build \
-    --platform linux/amd64 \
-    --file "${DOCKERFILE}" \
-    --tag "${IMAGE_URI}" \
-    "${CONTEXT_DIR}"
-fi
+log_exec docker build \
+  --platform linux/amd64 \
+  --file "${DOCKERFILE}" \
+  --tag "${IMAGE_URI}" \
+  "${ROOT_DIR}"
 
 if [[ "$BUILD_ONLY" == "true" ]]; then
   echo "Build complete (--build-only). Image tagged as: ${IMAGE_URI}"
   exit 0
 fi
 
-# Step 2: Configure docker auth and push container image (Cloud Build already pushed)
+# Step 2: Configure docker auth and push container image
 echo "--- Step 2: Pushing Container Image to Artifact Registry ---"
-if [[ "$BUILD_MODE" == "cloudbuild" ]]; then
-  echo "[SKIP] Cloud Build pushed ${IMAGE_URI}"
-else
-  log_exec gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
-  log_exec docker push "${IMAGE_URI}"
-fi
+log_exec gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+log_exec docker push "${IMAGE_URI}"
 
 # Step 3: Roll the Terraform-managed service to the new image
 echo "--- Step 3: Updating Cloud Run Service Image ---"
@@ -176,14 +142,13 @@ log_exec gcloud run services update "$SERVICE_NAME" \
 # Step 4: Post-Deployment Verification
 echo "--- Step 4: Deployment Verification ---"
 if [[ "$DRY_RUN" == "true" ]]; then
-  echo "[DRY-RUN] Verification probe: <service-url>${HEALTH_PATH}"
+  echo "[DRY-RUN] Verification probe: curl -sSf https://${SERVICE_NAME}-<hash>-as.a.run.app/health"
 else
   SERVICE_URL="$(gcloud run services describe "$SERVICE_NAME" --region="$REGION" --project="$PROJECT_ID" --format='value(status.url)' 2>/dev/null || true)"
   if [[ -n "$SERVICE_URL" ]]; then
     echo "Service URL: ${SERVICE_URL}"
-    echo "Health endpoint: ${SERVICE_URL}${HEALTH_PATH}"
-    curl -sSf "${SERVICE_URL}${HEALTH_PATH}" || true
-    echo
+    echo "Health endpoint: ${SERVICE_URL}/health"
+    curl -sSf "${SERVICE_URL}/health" | jq . || true
   fi
 fi
 

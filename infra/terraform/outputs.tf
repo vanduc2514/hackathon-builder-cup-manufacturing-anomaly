@@ -59,12 +59,3 @@ output "ar_sink_service_url" {
 output "ar_sink_service_name" {
   value = google_cloud_run_v2_service.ar_sink.name
 }
-
-output "technician_service_url" {
-  description = "Cloud Run technician webapp URL (SPA + same-origin /api proxy)."
-  value       = google_cloud_run_v2_service.technician.uri
-}
-
-output "technician_service_name" {
-  value = google_cloud_run_v2_service.technician.name
-}

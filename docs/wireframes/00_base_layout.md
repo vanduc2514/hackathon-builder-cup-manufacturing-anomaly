@@ -136,17 +136,17 @@ The sidebar never collapses.
 
 ## 5. Mobile Shell (Technician App)
 
-- **Device frame (`MobileDeviceFrame`):** 396 × 852 phone, 10px bezel, radius 58 (screen 48), scaled 0.55–1 to the window height, on the dark host page `#090D16`. Dynamic Island 112×32; home indicator 128×5.
-- **iOS status bar:** 44px, "9:41".
+- **App surface (`App` → `.m-root`):** fills the browser viewport (`100dvh`, safe-area insets). No device frame, bezel, Dynamic Island or home indicator: this is a webapp. On desktop the app column is capped at 880px and centred over the ambient gradient; phones and tablets get the full width.
+- **Status bar:** none — the browser owns it; the scroll area only reserves `env(safe-area-inset-top)`.
 - **`MobileHeader` (root tabs):** brand tile + "kAIgen", stream status line Live / Connecting… / Offline, 36px gradient avatar, then the `PageTitle` + Caption subtitle.
 - **`MobileNavBar` (detail screens):** 40px round `IconButton` back button, centered title + `#id` subtitle, trailing priority `Chip`.
-- **Scroll area:** padding `44px 0 112px` (reserves status bar and Dock); screen padding 16, gap 16. No media queries.
+- **Scroll area:** padding `calc(env(safe-area-inset-top) + 14px) 0 96px` (reserves the notch area and Dock); screen padding 16, gap 16. No media queries: the layout is a single column at every width.
 - **Floating `Dock`:** left/right 12, bottom 16, 64px tall, radius 999, glass `rgba(255,255,255,.62)` blur 28; black `#0d0f17` sliding thumb; 3 tabs:
   - Work List (`assignment`)
   - Notifications (`notifications`, `danger` unread badge)
   - Settings (`tune`)
 - **Navigation:** tab state + in-memory stack on Work List (`evidence | capture | fix | live | status`). Tapping Work List again pops to root.
-- **Full-screen routes (`capture`, `live`):** scroll padding removed, status bar turns white, Dock switches to on-dark `rgba(240,242,250,.78)` and stays visible over the camera.
+- **Full-screen routes (`capture`, `live`):** scroll padding removed, Dock switches to on-dark `rgba(240,242,250,.78)` and stays visible over the camera.
 
 ```text
         ╭──────────────────────────────────────╮  <-- device frame 396×852, radius 58, on #090D16

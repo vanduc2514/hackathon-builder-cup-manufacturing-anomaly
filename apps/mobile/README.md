@@ -19,7 +19,7 @@ cd apps/mobile && npm install && npm run dev
 
 ```
 src/
-├── App.tsx                      # Opens the incident stream, renders the device frame
+├── App.tsx                      # Webapp root (.m-root) + auth gate + incident stream
 ├── api/kaizenApi.ts             # fetch wrappers for /api/* (relative URLs)
 ├── hooks/
 │   ├── useIncidentStream.ts     # SSE + snapshot, reconnect, connection state
@@ -38,21 +38,21 @@ src/
     └── mobile.css
 ```
 
-## Production deployment (Cloud Run)
+## Production deployment (Firebase Hosting)
 
-`mise run deploy:technician` builds `apps/mobile/Dockerfile` (Vite build → unprivileged nginx, linux/amd64) and rolls the Terraform-managed `kaizen-technician` Cloud Run service. The URL is `terraform -chdir=infra/terraform output -raw technician_service_url`.
+`mise run deploy:technician` builds this app with `VITE_STREAM_ORIGIN` pointing at the backend Cloud Run service and publishes it to the standalone site **https://kaizen-lab-technician.web.app** (`firebase.json` target `technician`). It is a separate site from the team's `kaizen-lab-mobile` deployment, which stays untouched.
 
-The container is self-contained: nginx serves the SPA and proxies `/api/` (REST, SSE, the Gemini Live WebSocket) to the backend Cloud Run URI in `BACKEND_ORIGIN`, so the deployed app is fully same-origin and the bundle is built with an empty `VITE_STREAM_ORIGIN`. `GET /health` is the Cloud Run probe path (Cloud Run's front end reserves `/healthz`).
+`/api/**` is rewritten to `kaizen-backend`; SSE and the Copilot WebSocket connect straight to Cloud Run (Hosting cannot carry them), which is why the site's origins are listed in the backend `CORS_ORIGINS`.
 
-See [docs/deployment-frontend.md](../../docs/deployment-frontend.md#technician-webapp-on-cloud-run-kaizen-technician) for the full topology.
+See [docs/deployment-frontend.md](../../docs/deployment-frontend.md#technician-webapp-kaizen-lab-technician) for the full topology.
 
-## Responsive shell
+## Native webapp shell
 
-`MobileDeviceFrame` renders the same components for every viewport:
+No device simulation: `App` renders `.m-root`, which fills the browser viewport, and the browser owns the status bar.
 
-- phones (`max-width: 540px`) — full-bleed with safe-area insets;
-- tablets (`max-width: 1024px` or any coarse pointer) — full-height 720 px column, portrait and landscape;
-- desktop — the demo iPhone chassis used by the presentation pages.
+- phones — full-bleed column;
+- tablets — full-bleed column in portrait and landscape;
+- desktop — the same app in a centred 880 px column over the ambient gradient.
 
 `public/manifest.webmanifest` enables standalone "Add to Home Screen" on phones and tablets.
 

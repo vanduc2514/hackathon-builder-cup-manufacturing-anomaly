@@ -163,9 +163,3 @@ variable "ar_sink_service_name" {
   type        = string
   default     = "kaizen-ar-sink"
 }
-
-variable "technician_service_name" {
-  description = "Cloud Run service name for the technician webapp (SPA + /api reverse proxy)."
-  type        = string
-  default     = "kaizen-technician"
-}

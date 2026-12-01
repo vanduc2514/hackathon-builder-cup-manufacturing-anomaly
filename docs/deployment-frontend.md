@@ -10,9 +10,10 @@ One Firebase project (`$GCP_PROJECT_ID`) with two Hosting sites:
 |---|---|---|---|---|
 | Plant Ops dashboard | `apps/web` | `apps/web/dist` | `kaizen-lab-web` | `web` |
 | Technician mobile app | `apps/mobile` | `apps/mobile/dist` | `kaizen-lab-mobile` | `mobile` |
+| Standalone technician webapp | `apps/mobile` | `apps/mobile/dist` | `kaizen-lab-technician` | `technician` |
 | Standalone mobile AR webapp | `apps/ar` | `apps/ar/dist` | `kaizen-lab-ar` | `ar` |
 
-Sites are created by `mise run infra:apply` (`google_firebase_hosting_site.apps`; `<TF_VAR_global_prefix>-web` / `-mobile`, prefix `kaizen-lab` set in `mise.toml`). `mise run firebase:targets` writes a local, gitignored `.firebaserc` mapping the `web` / `mobile` / `factory` / `demo` / `ar` targets to the sites from `terraform output hosting_sites`.
+Sites are created by `mise run infra:apply` (`google_firebase_hosting_site.apps`; `<TF_VAR_global_prefix>-web` / `-mobile` / `-technician`, prefix `kaizen-lab` set in `mise.toml`). `mise run firebase:targets` writes a local, gitignored `.firebaserc` mapping the `web` / `mobile` / `factory` / `demo` / `ar` / `technician` targets to the sites from `terraform output hosting_sites`.
 
 `firebase.json` (repo root) rewrites `/api/**` (both sites) and `/health` (web only) to Cloud Run `kaizen-backend` in `asia-southeast1`, falls back to `/index.html`, and caches `/assets/**` immutably.
 
@@ -33,37 +34,30 @@ Deploy: `mise run infra:apply` creates the `kaizen-lab-ar` Hosting site, then `m
 
 The standalone video sink (`ar_sink/`, Cloud Run `kaizen-ar-sink`) is still provisioned but **disconnected** from the webapp: WebXR camera passthrough is composited by the system and cannot be captured into a canvas `MediaStream`. Re-enable it only if the streaming feature returns.
 
-## Technician webapp on Cloud Run (`kaizen-technician`)
+## Technician webapp (`kaizen-lab-technician`)
 
-The technician app is also served directly from Cloud Run, without Hosting in the request path, so a phone or tablet can open one URL and get the whole product (SPA + API + streams) from a single origin:
+The technician app is published as its own standalone webapp, separate from the team's `mobile` site, so it can be demoed on a phone, tablet or desktop without touching existing deployments:
 
 | Item | Value |
 |---|---|
-| Terraform | `infra/terraform/technician.tf` (`google_cloud_run_v2_service.technician`, public invoker) |
-| Output | `terraform output -raw technician_service_url` |
-| Image | `apps/mobile/Dockerfile` — Vite build stage, then `nginxinc/nginx-unprivileged` runtime |
-| Deploy | `mise run deploy:technician` (local Docker build → Artifact Registry → roll the service) |
-| Probe | `GET /health` (Cloud Run's front end owns `/healthz`, so the webapp must not use it) |
+| Source | `apps/mobile` |
+| Hosting site | `kaizen-lab-technician` (`https://kaizen-lab-technician.web.app`) |
+| firebase.json target | `technician` |
+| Deploy | `mise run deploy:technician` (build → `firebase deploy --only hosting:technician`) |
 
-nginx renders `apps/mobile/nginx.conf.template` at container start with `BACKEND_ORIGIN` (the backend Cloud Run URI, injected by Terraform) and proxies `/api/` to it. That keeps the app **same-origin** in production:
+The target reuses the same `kaizen-backend` Cloud Run rewrite for `/api/**`, so REST calls stay relative. Streams follow the same rule as every other app: SSE and the Copilot WebSocket connect to the Cloud Run origin from `VITE_STREAM_ORIGIN`, and the site's `.web.app` / `.firebaseapp.com` origins are part of the backend `CORS_ORIGINS` list (`local.cors_origins` in `infra/terraform/locals.tf`, derived from `hosting_sites`).
 
-- REST calls stay relative (`/api/incidents/current`, …) and never hit CORS.
-- SSE (`/api/incidents/stream`) streams unbuffered through nginx (`proxy_buffering off`, 3600 s read timeout, Cloud Run request timeout 3600 s).
-- The Technician Copilot WebSocket (`/api/gemini-live/ws`) upgrades through nginx (`Upgrade`/`Connection` headers).
+`deploy:technician` is intentionally **not** part of `deploy:frontend`: the team's `mobile` site keeps its current build until someone deploys it explicitly.
 
-Because everything is same-origin, the production build leaves `VITE_STREAM_ORIGIN` empty (the Dockerfile sets it explicitly), unlike the Hosting build which points streams at the Cloud Run origin.
+### Native webapp shell
 
-The build stage is pinned to `--platform=$BUILDPLATFORM`, so an arm64 Mac only emulates nothing: Node runs natively and the linux/amd64 image is assembled from the nginx base.
+There is no device simulation: `App` renders `.m-root`, which fills the browser viewport (100dvh, safe-area padding) and the browser owns the status bar.
 
-### Responsive shell (phone / tablet / desktop)
+- **Phones**: full-bleed single column.
+- **Tablets**: full-bleed single column, portrait and landscape (no fixed phone aspect ratio, no chassis).
+- **Desktop**: the same app in a centred 880 px column over the ambient gradient, so it reads as a web app rather than a stretched phone screen.
 
-`MobileDeviceFrame` decides where the app is rendered:
-
-- **Phone** (`max-width: 540px`): full-bleed, safe-area padding, OS status bar replaces the fake one.
-- **Tablet** (`max-width: 1024px` or any coarse pointer, i.e. touch): full-height app in a centred 720 px column over a soft gradient, which also covers landscape tablets wider than 1024 px.
-- **Desktop**: the iPhone-style demo chassis used by the desktop demo pages, unchanged.
-
-The app ships a `manifest.webmanifest` with `display: standalone`, so "Add to Home Screen" opens it without browser chrome on both phones and tablets.
+`apps/mobile/public/manifest.webmanifest` gives it standalone "Add to Home Screen" behaviour on phones and tablets.
 
 ## Backend link
 

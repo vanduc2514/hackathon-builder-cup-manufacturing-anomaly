@@ -425,6 +425,16 @@ run = [
   'firebase target:apply hosting factory "$(terraform -chdir=infra/terraform output -json hosting_sites | jq -r .factory)" --project "$TF_VAR_project_id"',
   'firebase target:apply hosting demo "$(terraform -chdir=infra/terraform output -json hosting_sites | jq -r .demo)" --project "$TF_VAR_project_id"',
   'firebase target:apply hosting ar "$(terraform -chdir=infra/terraform output -json hosting_sites | jq -r .ar)" --project "$TF_VAR_project_id"',
+  'firebase target:apply hosting technician "$(terraform -chdir=infra/terraform output -json hosting_sites | jq -r .technician)" --project "$TF_VAR_project_id"',
+]
+
+[tasks."deploy:technician"]
+description = "Build apps/mobile and publish the technician webapp to its own site (kaizen-lab-technician.web.app); the team mobile site is untouched"
+depends = ["firebase:targets"]
+run = [
+  { task = "install:mobile" },
+  'origin="$(terraform -chdir=infra/terraform output -raw service_url)" && cd apps/mobile && VITE_STREAM_ORIGIN="$origin" npm run build',
+  'firebase deploy --only hosting:technician --project "$TF_VAR_project_id"',
 ]
 
 [tasks."deploy:web"]
@@ -474,18 +484,6 @@ run = "bash scripts/deploy_cloud_run.sh"
 [tasks."deploy:backend:dry"]
 description = "Dry-run validation of backend container build and Cloud Run deployment"
 run = "bash scripts/deploy_cloud_run.sh --dry-run"
-
-# =============================================================================
-# Technician Webapp — Cloud Run (SPA + same-origin /api proxy)
-# =============================================================================
-
-[tasks."deploy:technician"]
-description = "Build apps/mobile into the nginx Cloud Run image and roll kaizen-technician"
-run = "bash scripts/deploy_cloud_run.sh --service-name kaizen-technician --dockerfile apps/mobile/Dockerfile --context apps/mobile --health-path /health"
-
-[tasks."deploy:technician:dry"]
-description = "Dry-run validation of the technician webapp container build and Cloud Run rollout"
-run = "bash scripts/deploy_cloud_run.sh --service-name kaizen-technician --dockerfile apps/mobile/Dockerfile --context apps/mobile --health-path /health --dry-run"
 
 [tasks."deploy:factory:container"]
 description = "Build the factory container image, push it and roll the Terraform-managed Cloud Run service"

@@ -2,7 +2,6 @@ locals {
   apis = [for api in [
     "run",
     "artifactregistry",
-    "cloudbuild",
     "aiplatform",
     "discoveryengine",
     "bigquery",
@@ -31,13 +30,14 @@ locals {
   # project-scoped names use the plain kaizen- prefix.
   kb_bucket = "${var.global_prefix}-kb"
 
-  # firebase.json hosting target => site ID (apps/web, apps/mobile, simulator/ui, apps/demo).
+  # firebase.json hosting target => site ID (apps/web, apps/mobile, apps/ar, simulator/ui, apps/demo, technician webapp).
   hosting_sites = {
-    web     = "${var.global_prefix}-web"
-    mobile  = "${var.global_prefix}-mobile"
-    factory = "${var.global_prefix}-factory"
-    demo    = "${var.global_prefix}-demo"
-    ar      = "${var.global_prefix}-ar"
+    web        = "${var.global_prefix}-web"
+    mobile     = "${var.global_prefix}-mobile"
+    factory    = "${var.global_prefix}-factory"
+    demo       = "${var.global_prefix}-demo"
+    ar         = "${var.global_prefix}-ar"
+    technician = "${var.global_prefix}-technician"
   }
   hosting_urls = { for target, site in local.hosting_sites : target => "https://${site}.web.app" }
 

@@ -497,15 +497,6 @@ export default function MobileApp({ incident, history }: MobileAppProps): React.
         <span className="b3" />
       </div>
 
-      <div className={`m-statusbar ${fullScreen ? 'is-dark' : ''}`} aria-hidden>
-        <span>9:41</span>
-        <span className="icons">
-          <span className="material-symbols-outlined">signal_cellular_alt</span>
-          <span className="material-symbols-outlined">wifi</span>
-          <span className="material-symbols-outlined">battery_full</span>
-        </span>
-      </div>
-
       <main ref={scrollRef} className={`m-scroll ${fullScreen ? 'is-full' : ''}`}>
         {tab === 'work-list' && renderWork()}
         {tab === 'notifications' && (

@@ -80,75 +80,27 @@
   100% { transform: translate(24px, 30px) scale(1.12); }
 }
 
-/* ---------- Status bar ---------- */
-
-.m-statusbar {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 44px;
-  z-index: 60;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 26px 0 30px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ink);
-  pointer-events: none;
-  transition: color 0.3s ease;
-}
-
-.m-statusbar.is-dark { color: #fff; }
-
-.m-statusbar:not(.is-dark)::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 -10px;
-  z-index: -1;
-  background: linear-gradient(180deg, rgba(243, 245, 251, 0.92) 55%, rgba(243, 245, 251, 0));
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  -webkit-mask: linear-gradient(180deg, #000 60%, transparent);
-  mask: linear-gradient(180deg, #000 60%, transparent);
-}
-
-.m-statusbar .icons { display: flex; gap: 5px; align-items: center; }
-.m-statusbar .material-symbols-outlined { font-size: 16px; }
-
-/* Real phone / tablet viewport (no demo chassis): the OS status bar replaces the fake
-   one, so the scroll area only clears the notch / safe area instead of the 44px fake bar. */
-.m-bare {
+/* App surface: fills the browser viewport on phones and tablets, and sits in a centred
+   column on desktop. No device chrome: the browser owns the status bar. */
+.m-root {
   position: fixed;
   inset: 0;
   height: 100dvh;
   display: flex;
   justify-content: center;
-  background: #eef1f8;
-}
-
-.m-bare-stage {
-  position: relative;
-  width: 100%;
-  height: 100%;
   overflow: hidden;
-}
-
-.m-bare .m-statusbar { display: none; }
-.m-bare .m-scroll:not(.is-full) { padding-top: calc(env(safe-area-inset-top) + 12px); }
-
-/* Tablet: keep the phone-sized reading rhythm instead of stretching cards edge to edge. */
-.m-bare.is-tablet {
   background:
-    radial-gradient(60% 50% at 20% 10%, rgba(91, 76, 245, 0.18), transparent 70%),
-    radial-gradient(50% 45% at 85% 90%, rgba(50, 173, 230, 0.16), transparent 70%),
-    #e6eaf6;
+    radial-gradient(60% 50% at 18% 8%, rgba(91, 76, 245, 0.16), transparent 70%),
+    radial-gradient(50% 45% at 88% 92%, rgba(50, 173, 230, 0.14), transparent 70%),
+    linear-gradient(180deg, #f4f6fd 0%, #e9eef8 100%);
 }
 
-.m-bare.is-tablet .m-bare-stage {
-  max-width: 720px;
-  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.06), 0 30px 70px -30px rgba(20, 28, 60, 0.45);
+.m-app { max-width: 880px; height: 100%; }
+
+@media (min-width: 900px) {
+  .m-app {
+    box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.06), 0 40px 90px -45px rgba(20, 28, 60, 0.5);
+  }
 }
 
 /* ---------- Scroll area & screens ---------- */
@@ -159,7 +111,7 @@
   z-index: 1;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 44px 0 0;
+  padding: calc(env(safe-area-inset-top, 0px) + 14px) 0 0;
   scrollbar-width: none;
 }
 

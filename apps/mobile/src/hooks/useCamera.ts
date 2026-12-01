@@ -9,15 +9,26 @@ export interface Camera {
   videoRef: React.RefObject<HTMLVideoElement>;
   ready: boolean;
   error: string | null;
-  /** Current frame as a JPEG data URL, or null when the camera is not ready. */
-  grab: () => string | null;
+  /** Live camera stream (for recording), or null when the camera is not ready. */
+  stream: MediaStream | null;
+  /**
+   * Current frame as a JPEG data URL, or null when the camera is not ready. `maxWidth` scales
+   * the frame down (keeping its aspect ratio) for payloads that do not need full resolution.
+   */
+  grab: (options?: GrabOptions) => string | null;
   setTorch: (on: boolean) => void;
+}
+
+export interface GrabOptions {
+  maxWidth?: number;
+  quality?: number;
 }
 
 export function useCamera(enabled: boolean): Camera {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [ready, setReady] = useState(false);
+  const [stream, setStream] = useState<MediaStream | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -35,6 +46,7 @@ export function useCamera(enabled: boolean): Camera {
           return;
         }
         streamRef.current = stream;
+        setStream(stream);
         const video = videoRef.current;
         if (video) {
           video.srcObject = stream;
@@ -51,18 +63,20 @@ export function useCamera(enabled: boolean): Camera {
       cancelled = true;
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
+      setStream(null);
       setReady(false);
     };
   }, [enabled]);
 
-  const grab = useCallback((): string | null => {
+  const grab = useCallback((options?: GrabOptions): string | null => {
     const video = videoRef.current;
     if (!video || !video.videoWidth) return null;
+    const scale = options?.maxWidth ? Math.min(1, options.maxWidth / video.videoWidth) : 1;
     const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    canvas.getContext('2d')?.drawImage(video, 0, 0);
-    return canvas.toDataURL('image/jpeg', 0.88);
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+    canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', options?.quality ?? 0.88);
   }, []);
 
   const setTorch = useCallback((on: boolean) => {
@@ -74,7 +88,7 @@ export function useCamera(enabled: boolean): Camera {
       .catch(() => undefined);
   }, []);
 
-  return { videoRef, ready, error, grab, setTorch };
+  return { videoRef, ready, error, stream, grab, setTorch };
 }
 
 /** Reads a user-picked image file (or fetched image blob) as a data URL. */

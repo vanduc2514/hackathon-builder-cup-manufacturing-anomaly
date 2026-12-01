@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import type { WorkOrder } from '../../types/mobile';
+import { useCamera } from '../../hooks/useCamera';
 import { useGeminiLive, type LiveConnection } from '../../hooks/useGeminiLive';
 import { useOemManual } from '../../hooks/useOemManual';
-import { copilotPrompts, WORN_INSERT_PHOTO_URL } from './copilotPrompts';
+import { CAMERA_FRAME_WIDTH, cameraPrompt, copilotPrompts, WORN_INSERT_PHOTO_URL } from './copilotPrompts';
 import { defectImageFor } from './mobileData';
 
 interface MobileFixLiveProps {
@@ -11,6 +12,12 @@ interface MobileFixLiveProps {
   onExit: () => void;
   onSubmit: (notes: string) => void;
 }
+
+// three.js is only downloaded when the technician first switches the 3D overlay on.
+const MachineOverlayView = lazy(() => import('./MachineOverlayView'));
+
+/** Longest typed question the Copilot accepts (`CopilotTurnRequest.text`). */
+const MAX_QUESTION_LENGTH = 2000;
 
 const CONNECTION_LABEL: Record<LiveConnection, string> = {
   idle: 'Copilot off',
@@ -22,10 +29,15 @@ const CONNECTION_LABEL: Record<LiveConnection, string> = {
 };
 
 /**
- * Full-screen guided repair: stored defect photo, step card from the OEM checkpoints and the Technician
- * Copilot (real Gemini replies streamed as captions and spoken by the browser). The technician
- * talks to the Copilot by tapping scripted prompts. Steps are confirmed by the technician; the
- * backend exposes no checkpoint-verification endpoint, so nothing is marked "verified" by the app.
+ * Full-screen guided repair over the phone's rear camera (the stored defect photo when there is no
+ * camera), with the step card from the OEM checkpoints and the Technician Copilot (real Gemini
+ * replies streamed as captions and spoken by the browser). The technician talks to the Copilot by
+ * tapping prompts or typing a question; "Ask about what I see" and typed questions send the
+ * current camera frame with the question. The AR button lays the broken machine in 3D over the
+ * same camera view (turn it with a finger, pinch to resize), so camera, AI and model stay on one
+ * screen; the frames sent to the AI are the camera's, without the model.
+ * Steps are confirmed by the technician; the backend exposes no checkpoint-verification endpoint,
+ * so nothing is marked "verified" by the app.
  */
 export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }: MobileFixLiveProps): React.ReactElement {
   const { steps: dynamicSteps, loading: manualLoading } = useOemManual(order.machine);
@@ -36,7 +48,11 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
   const [notes, setNotes] = useState('');
   const [stepOpen, setStepOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(true);
+  const [arOn, setArOn] = useState(false);
+  const [question, setQuestion] = useState('');
   const copilot = useGeminiLive(isLiveOrder, voiceGuidance);
+  const camera = useCamera(true);
+  const liveFeed = camera.ready && !camera.error;
 
   // The offline caption must never stay hidden behind the chat bubble.
   useEffect(() => {
@@ -72,6 +88,20 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
   const lastReply = [...copilot.turns].reverse().find((t) => t.speaker !== 'technician');
   const awaitingReply = copilot.streaming && (!lastReply || !lastTech || lastReply.id < lastTech.id);
   const canAsk = isLiveOrder && copilot.connection === 'ready' && !copilot.streaming;
+  const askCamera = cameraPrompt(order.machine);
+  const currentFrame = (): string | null =>
+    liveFeed ? camera.grab({ maxWidth: CAMERA_FRAME_WIDTH, quality: 0.8 }) : null;
+  const sendCameraFrame = () => {
+    const frame = currentFrame();
+    if (frame) copilot.send(askCamera.text, { imageDataUrl: frame });
+  };
+  const askTyped = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const text = question.trim();
+    if (!text || !canAsk) return;
+    const frame = currentFrame();
+    if (copilot.send(text, frame ? { imageDataUrl: frame } : undefined)) setQuestion('');
+  };
   const copilotCaption = ((): string => {
     if (!isLiveOrder) return 'The Copilot is available on live incidents. Follow the manual step above.';
     if (awaitingReply) return 'Thinking…';
@@ -84,8 +114,21 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
 
   return (
     <div className="m-cam">
-      <img className="m-cam-feed" src={defectImageFor(order.machine)} alt="Defective part" />
+      {!liveFeed && <img className="m-cam-feed" src={defectImageFor(order.machine)} alt="Defective part" />}
+      <video
+        ref={camera.videoRef}
+        className="m-cam-feed is-live"
+        playsInline
+        muted
+        aria-label="Live camera view"
+        hidden={!liveFeed}
+      />
       <div className="m-cam-vignette" />
+      {arOn && (
+        <Suspense fallback={<div className="m-hint-pill m-glass-dark m-ar-status">Loading 3D view…</div>}>
+          <MachineOverlayView machine={order.machine} tool={order.suspectTool} />
+        </Suspense>
+      )}
 
       {/* Top bar */}
       <div className="m-cam-top">
@@ -101,9 +144,16 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
             {isLiveOrder ? CONNECTION_LABEL[copilot.connection] : 'Demo guide'} · {order.machine}
           </span>
         </div>
-        <span className="m-chip dark" style={{ height: 30 }}>
-          Gemini
-        </span>
+        <button
+          className={`m-ar-launch ${arOn ? 'on' : ''}`}
+          onClick={() => setArOn((on) => !on)}
+          aria-pressed={arOn}
+          aria-label={arOn ? `Hide the ${order.machine} 3D model` : `Show ${order.machine} in 3D over the camera`}
+          id="m-live-toggle-ar"
+        >
+          <span className="material-symbols-outlined">view_in_ar</span>
+          AR
+        </button>
       </div>
 
       {/* Step card */}
@@ -213,6 +263,19 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
           </div>
         </div>
         <div className="m-prompt-chips" role="group" aria-label="Ask the Copilot">
+          {liveFeed && (
+            <button
+              key={askCamera.id}
+              className="m-prompt-chip is-camera"
+              disabled={!canAsk}
+              onClick={sendCameraFrame}
+              title={askCamera.text}
+              id="m-live-ask-camera"
+            >
+              <span className="material-symbols-outlined">{askCamera.icon}</span>
+              {askCamera.label}
+            </button>
+          )}
           {prompts.map((p) => (
             <button
               key={p.id}
@@ -226,6 +289,28 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
             </button>
           ))}
         </div>
+        <form className="m-ask-form" onSubmit={askTyped}>
+          <input
+            className="m-ask-input"
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            maxLength={MAX_QUESTION_LENGTH}
+            placeholder={liveFeed ? 'Ask the Copilot about what you see…' : 'Ask the Copilot…'}
+            aria-label="Question for the Copilot"
+            enterKeyHint="send"
+            disabled={!canAsk}
+            id="m-live-question"
+          />
+          <button
+            type="submit"
+            className="m-ask-send"
+            disabled={!canAsk || !question.trim()}
+            aria-label={liveFeed ? 'Send question with the camera view' : 'Send question'}
+            id="m-live-send"
+          >
+            <span className="material-symbols-outlined ms-fill">send</span>
+          </button>
+        </form>
         </div>
       ) : (
         <button

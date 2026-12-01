@@ -63,7 +63,7 @@ This file is the authoritative reference for AI coding agents and human contribu
 │   │   └── package.json
 │   ├── mobile/                 # Technician mobile app (:3001)
 │   │   ├── src/
-│   │   │   └── lib/ar/         # three.js broken-machine scene, WebXR AR session + preview, model registry (faultModels.ts)
+│   │   │   └── lib/ar/         # three.js broken-machine scene drawn over the Fix Live camera feed, model registry (faultModels.ts)
 │   │   ├── public/models/      # CC-BY GLB machine models (credited in Settings and README)
 │   │   ├── vite.config.ts      # Dev proxy: /api (+ WebSocket) → $API_PROXY_TARGET
 │   │   └── package.json

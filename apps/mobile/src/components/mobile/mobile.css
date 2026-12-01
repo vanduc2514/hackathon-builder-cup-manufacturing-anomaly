@@ -1800,118 +1800,46 @@
 
 .m-empty .material-symbols-outlined { font-size: 40px; color: var(--ink-4); display: block; margin: 0 auto 8px; }
 
-/* ---------- AR: broken machine in 3D / WebXR ---------- */
+/* ---------- 3D overlay: the broken machine over the live camera ---------- */
 
-.m-ar {
+.m-ar-layer { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.m-ar-layer .m-ar-canvas { width: 100%; height: 100%; display: block; }
+
+/* Touch layer under the HUD (z-index 5): one finger turns the machine, two fingers resize it. */
+.m-ar-gesture { position: absolute; inset: 0; z-index: 2; touch-action: none; }
+
+.m-ar-state {
   position: absolute;
-  inset: 0;
-  z-index: 30;
-  color: #fff;
-  background: radial-gradient(120% 80% at 50% 30%, #2a2f4a 0%, #0d0f17 70%);
-  animation: m-fade 0.3s ease both;
-}
-
-.m-ar-xr-host { position: absolute; inset: 0; pointer-events: none; }
-
-/* While WebXR runs this is the dom-overlay root: transparent over the passthrough camera. */
-.m-ar-overlay { position: absolute; inset: 0; }
-.m-ar-overlay.in-ar { background: transparent; }
-
-.m-ar-preview { position: absolute; inset: 0 0 180px; touch-action: none; }
-.m-ar-preview canvas { width: 100%; height: 100%; display: block; }
-
-.m-ar-loading {
-  position: absolute;
-  top: 40%;
-  left: 0;
-  right: 0;
-  text-align: center;
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.7);
-}
-
-.m-ar-hint {
-  bottom: 250px;
-  height: auto;
-  min-height: 30px;
-  max-width: calc(100% - 28px);
-  padding: 6px 14px;
-  white-space: normal;
-  text-align: center;
-}
-
-.m-ar-dock {
-  position: absolute;
-  left: 14px;
+  top: 94px;
   right: 14px;
-  bottom: 96px;
   z-index: 5;
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  border-radius: 24px;
-}
-
-.m-ar-toggle {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
   gap: 4px;
   padding: 4px;
   border-radius: 999px;
-  background: rgba(15, 23, 42, 0.08);
 }
 
-.m-ar-toggle button {
-  min-height: 44px;
+.m-ar-state button {
+  min-height: 36px;
+  padding: 0 12px;
   border: 0;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-size: 13.5px;
+  gap: 5px;
+  font-size: 12.5px;
   font-weight: 700;
-  color: var(--ink-2);
+  color: rgba(255, 255, 255, 0.8);
   background: transparent;
   cursor: pointer;
-  transition: background 0.2s ease, color 0.2s ease;
 }
 
-.m-ar-toggle button .material-symbols-outlined { font-size: 18px; }
-.m-ar-toggle button.on { background: #fff; box-shadow: 0 4px 12px -6px rgba(15, 23, 42, 0.35); }
-.m-ar-toggle button.fault.on { color: #d70015; }
-.m-ar-toggle button.fixed.on { color: #1b8a3c; }
+.m-ar-state button .material-symbols-outlined { font-size: 16px; }
+.m-ar-state button.on { background: #fff; }
+.m-ar-state button.fault.on { color: #d70015; }
+.m-ar-state button.fixed.on { color: #1b8a3c; }
 
-.m-ar-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-
-.m-ar-stepper {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.m-ar-stepper button {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  border: 0;
-  display: grid;
-  place-items: center;
-  background: rgba(15, 23, 42, 0.08);
-  color: var(--ink);
-  cursor: pointer;
-}
-
-.m-ar-stepper button .material-symbols-outlined { font-size: 20px; }
-.m-ar-row .m-btn.xs { height: 44px; }
-
-.m-ar-note { margin: 0; font-size: 12.5px; color: var(--ink-2); text-align: center; }
-.m-ar-credit { margin: 0; font-size: 10.5px; color: var(--ink-3); text-align: center; }
-.m-ar-error { margin: 0; font-size: 12px; color: #d70015; text-align: center; }
+.m-ar-status { bottom: auto; top: 46%; }
 
 /* Fix Live: real camera feed and its extra controls */
 .m-cam-feed.is-live { animation: none; object-fit: cover; }
@@ -1934,6 +1862,42 @@
 }
 
 .m-ar-launch .material-symbols-outlined { font-size: 19px; }
+.m-ar-launch.on { background: var(--accent); color: #fff; }
+
+/* Typed question to the Copilot (sent with the current camera frame) */
+.m-ask-form { display: flex; gap: 8px; margin-top: 10px; }
+
+.m-ask-input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--hair);
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.m-ask-input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+.m-ask-input:disabled { opacity: 0.55; }
+
+.m-ask-send {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  color: #fff;
+  cursor: pointer;
+}
+
+.m-ask-send:disabled { opacity: 0.4; cursor: default; }
+.m-ask-send .material-symbols-outlined { font-size: 19px; }
 
 /* Evidence capture: recorded clip playback */
 .m-review-clip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }

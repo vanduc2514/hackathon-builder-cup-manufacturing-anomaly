@@ -18,13 +18,8 @@ vi.mock('../../../hooks/useCamera', () => ({
   })),
 }));
 
-vi.mock('../MobileArView', () => ({
-  default: ({ machine, onExit }: { machine: string; onExit: () => void }) => (
-    <div data-testid="ar-view">
-      AR {machine}
-      <button onClick={onExit}>Close AR</button>
-    </div>
-  ),
+vi.mock('../MachineOverlayView', () => ({
+  default: ({ machine }: { machine: string }) => <div data-testid="ar-overlay">3D {machine}</div>,
 }));
 
 vi.mock('../../../hooks/useOemManual', () => ({
@@ -84,11 +79,6 @@ const order = {
   partsNeeded: [],
   live: { status: 'repairing', canSubmitEvidence: false, repairDone: false, approved: false },
 } as unknown as WorkOrder;
-
-function lastCameraEnabled(): boolean | undefined {
-  const calls = vi.mocked(useCamera).mock.calls;
-  return calls[calls.length - 1]?.[0];
-}
 
 async function renderReady(): Promise<FakeWebSocket> {
   render(<MobileFixLive order={order} voiceGuidance={false} onExit={vi.fn()} onSubmit={vi.fn()} />);
@@ -155,16 +145,37 @@ describe('MobileFixLive with the real camera', () => {
     );
   });
 
-  it('opens the AR view, releases the camera while it is open and returns to the repair', async () => {
+  it('lays the 3D machine over the same camera screen and keeps the camera and Copilot on', async () => {
     await renderReady();
-    fireEvent.click(screen.getByRole('button', { name: 'Open CNC-02 in 3D / AR' }));
+    const toggle = screen.getByRole('button', { name: 'Show CNC-02 in 3D over the camera' });
+    fireEvent.click(toggle);
 
-    expect((await screen.findByTestId('ar-view')).textContent).toContain('CNC-02');
-    expect(lastCameraEnabled()).toBe(false);
+    expect((await screen.findByTestId('ar-overlay')).textContent).toBe('3D CNC-02');
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    expect(vi.mocked(useCamera).mock.calls.every(([enabled]) => enabled === true)).toBe(true);
+    expect(screen.getByLabelText('Live camera view')).toBeTruthy();
+    expect((screen.getByRole('button', { name: /Ask about what I see/ }) as HTMLButtonElement).disabled).toBe(false);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Close AR' }));
-    expect(screen.queryByTestId('ar-view')).toBeNull();
-    expect(lastCameraEnabled()).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the CNC-02 3D model' }));
+    expect(screen.queryByTestId('ar-overlay')).toBeNull();
     expect(screen.getByRole('button', { name: 'Show step card: Stop the spindle' })).toBeTruthy();
+  });
+
+  it('sends a typed question with the current camera frame', async () => {
+    const ws = await renderReady();
+    const input = screen.getByLabelText('Question for the Copilot') as HTMLInputElement;
+    const send = screen.getByRole('button', { name: 'Send question with the camera view' }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+
+    fireEvent.change(input, { target: { value: '  Is this chip on the insert normal?  ' } });
+    expect(send.disabled).toBe(false);
+    fireEvent.submit(input.form as HTMLFormElement);
+
+    expect(ws.sent).toEqual([
+      { type: 'user_turn', text: 'Is this chip on the insert normal?', image_base64: 'FRAME' },
+    ]);
+    expect(input.value).toBe('');
+    // Locked while the reply streams.
+    expect(input.disabled).toBe(true);
   });
 });

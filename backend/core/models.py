@@ -1508,13 +1508,28 @@ class EdgeFilterStatistics(BaseModel):
 
 
 class CopilotTurnRequest(BaseModel):
-    """Technician turn sent over `WS /api/gemini-live/ws` (typed text, optionally with a preset photo)."""
+    """Technician turn sent over `WS /api/gemini-live/ws`.
+
+    Text, optionally with either a catalog preset photo or a live camera frame. Neither is
+    attached to the incident as evidence: evidence only enters via `Orchestrator.attach_evidence`.
+    """
 
     type: Literal["user_turn"] = "user_turn"
     text: str = Field(min_length=1, max_length=2000)
     preset_id: Optional[str] = Field(
         default=None, description="Catalog preset whose image is attached to the turn"
     )
+    image_base64: Optional[str] = Field(
+        default=None,
+        max_length=3_000_000,
+        description="Base64 image (JPEG/PNG/WebP) of the phone camera's current view",
+    )
+
+    @model_validator(mode="after")
+    def _one_image_source(self) -> "CopilotTurnRequest":
+        if self.preset_id and self.image_base64:
+            raise ValueError("Send either preset_id or image_base64, not both")
+        return self
 
 
 class GeminiLiveServerMessage(BaseModel):

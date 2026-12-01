@@ -2,7 +2,7 @@
  * Technician Copilot over `WS /api/gemini-live/ws`.
  *
  * Checks `/status`, pre-allocates a session with `POST /session` and sends one `user_turn`
- * per tapped prompt (optionally naming a catalog preset photo). The backend answers with a
+ * per tapped prompt (optionally naming a catalog preset photo or carrying a live camera frame). The backend answers with a
  * real Gemini stream: `text_delta` chunks become live captions and every completed sentence
  * is spoken with the browser's `speechSynthesis` as it arrives. On a dropped socket it looks
  * the session up in `/sessions` and resumes, or starts a new session.
@@ -31,6 +31,14 @@ export interface SendOptions {
   /** Catalog preset whose photo the backend attaches to the turn. */
   presetId?: string;
   photoUrl?: string;
+  /** Live camera frame (JPEG data URL) sent with the turn; also shown as its thumbnail. */
+  imageDataUrl?: string;
+}
+
+/** Strips the `data:image/...;base64,` prefix of a data URL. */
+export function dataUrlToBase64(dataUrl: string): string {
+  const comma = dataUrl.indexOf(',');
+  return comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
 }
 
 export interface GeminiLive {
@@ -275,9 +283,16 @@ export function useGeminiLive(enabled: boolean, voiceOn: boolean): GeminiLive {
       replyOpen.current = false;
       sentenceBuffer.current = '';
       awaitingAck.current = false;
-      addTurn({ speaker: 'technician', text, photoUrl: options?.photoUrl });
+      const frame = options?.imageDataUrl;
+      addTurn({ speaker: 'technician', text, photoUrl: frame ?? options?.photoUrl });
       setStreaming(true);
-      ws.send(JSON.stringify({ type: 'user_turn', text, preset_id: options?.presetId }));
+      ws.send(
+        JSON.stringify(
+          frame
+            ? { type: 'user_turn', text, image_base64: dataUrlToBase64(frame) }
+            : { type: 'user_turn', text, preset_id: options?.presetId },
+        ),
+      );
       return true;
     },
     [addTurn, cancelSpeech],

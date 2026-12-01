@@ -150,6 +150,7 @@ mise run ar:build       # production build of apps/ar
 - Backend: `mise run deploy:backend` builds the container and deploys it to Cloud Run.
 - Frontend hosting (`apps/web`, `apps/mobile`) is documented in [`docs/deployment-frontend.md`](docs/deployment-frontend.md) (not yet automated).
 - Standalone AR webapp: `mise run deploy:ar` (Firebase Hosting target `ar`); see [`docs/deployment-frontend.md`](docs/deployment-frontend.md#standalone-ar-webapp-appsar).
+- Technician app AR: the Fix Live screen's **AR** button shows the broken machine (CNC-02 lathe with a pulsing fault, smoke and a Fault/Fixed toggle) placed on a real surface with WebXR on Android Chrome + ARCore, or as an orbitable 3D preview elsewhere. Model: [“Lathe Machine”](https://sketchfab.com/3d-models/lathe-machine-ff2240fac41d42fc84eef90a0e241825) by ridhobahri, CC-BY-4.0.
 
 ---
 

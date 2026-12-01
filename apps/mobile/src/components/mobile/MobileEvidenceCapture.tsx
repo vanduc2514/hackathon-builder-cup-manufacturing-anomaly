@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { VisualEvidencePreset } from '../../types';
 import type { EvidenceItem, MediaType, WorkOrder } from '../../types/mobile';
 import { readFileAsDataUrl, useCamera } from '../../hooks/useCamera';
 import { useEvidencePresets } from '../../hooks/useEvidencePresets';
+import { useRecorder } from '../../hooks/useRecorder';
 import PresetGallerySheet from './PresetGallerySheet';
 
 interface MobileEvidenceCaptureProps {
@@ -14,10 +15,13 @@ interface MobileEvidenceCaptureProps {
 
 type Phase = 'aim' | 'recording' | 'review';
 
+const MAX_CLIP_SECONDS = 10;
+
 /**
  * Camera view for one evidence shot. Uses the real camera when available, otherwise a file
- * picker; the saved image is what gets uploaded. The evidence endpoint accepts one image, so
- * video mode keeps a still frame from the end of the clip.
+ * picker; the saved image is what gets uploaded. Video mode records a real clip (MediaRecorder)
+ * that the technician plays back in review; the evidence endpoint accepts one image, so the
+ * still frame from the end of the clip is what gets uploaded.
  */
 export default function MobileEvidenceCapture({
   order,
@@ -36,6 +40,9 @@ export default function MobileEvidenceCapture({
   const fileRef = useRef<HTMLInputElement>(null);
   const camera = useCamera(phase !== 'review');
   const { grab, setTorch: applyTorch } = camera;
+  const recorder = useRecorder(camera.stream);
+  const { stop: stopRecorder } = recorder;
+  const finishing = useRef(false);
   const catalog = useEvidencePresets(order.machine);
   const previews = catalog.presets.slice(0, 3);
 
@@ -46,16 +53,26 @@ export default function MobileEvidenceCapture({
     applyTorch(torch);
   }, [torch, applyTorch]);
 
+  /** Keeps the last frame as the uploaded still, then flushes the clip for playback. */
+  const finishRecording = useCallback(async () => {
+    if (finishing.current) return;
+    finishing.current = true;
+    const frame = grab();
+    await stopRecorder();
+    setShot(frame);
+    setPhase('review');
+    finishing.current = false;
+  }, [grab, stopRecorder]);
+
   useEffect(() => {
     if (phase !== 'recording') return;
-    if (seconds >= 10) {
-      setShot(grab());
-      setPhase('review');
+    if (seconds >= MAX_CLIP_SECONDS) {
+      void finishRecording();
       return;
     }
     const t = setTimeout(() => setSeconds((s) => s + 1), 1000);
     return () => clearTimeout(t);
-  }, [phase, seconds, grab]);
+  }, [phase, seconds, finishRecording]);
 
   const shoot = () => {
     if (noCamera) {
@@ -70,10 +87,11 @@ export default function MobileEvidenceCapture({
       setShot(frame);
       setPhase('review');
     } else if (phase === 'recording') {
-      setShot(camera.grab());
-      setPhase('review');
+      void finishRecording();
     } else {
       setSeconds(0);
+      // Without MediaRecorder the timer still runs and only the final still is kept.
+      recorder.start();
       setPhase('recording');
     }
   };
@@ -106,6 +124,7 @@ export default function MobileEvidenceCapture({
   };
 
   const retake = () => {
+    recorder.reset();
     setShot(null);
     setPhase('aim');
     setSeconds(0);
@@ -113,7 +132,18 @@ export default function MobileEvidenceCapture({
 
   return (
     <div className="m-cam">
-      {phase === 'review' && shot ? (
+      {phase === 'review' && shot && recorder.clipUrl ? (
+        <video
+          className="m-review-clip"
+          src={recorder.clipUrl}
+          controls
+          autoPlay
+          loop
+          muted
+          playsInline
+          aria-label={`Recorded clip of ${item.label}`}
+        />
+      ) : phase === 'review' && shot ? (
         <img className="m-review-shot" src={shot} alt={`Captured ${item.label}`} />
       ) : (
         <video ref={camera.videoRef} className="m-cam-video" playsInline muted aria-label="Camera view" />
@@ -135,7 +165,9 @@ export default function MobileEvidenceCapture({
             </span>
           )}
           <span className="t">
-            {phase === 'recording' ? `REC 00:${String(seconds).padStart(2, '0')} / 00:10` : item.label}
+            {phase === 'recording'
+              ? `REC 00:${String(seconds).padStart(2, '0')} / 00:${MAX_CLIP_SECONDS}`
+              : item.label}
           </span>
         </div>
         <button
@@ -246,8 +278,12 @@ export default function MobileEvidenceCapture({
                 image_search
               </span>
               <div>
-                <div className="m-h3">Check your shot</div>
-                <div className="m-sub">Is the area the AI asked about sharp and in frame? The AI analyses it after you submit.</div>
+                <div className="m-h3">{recorder.clipUrl ? 'Check your clip' : 'Check your shot'}</div>
+                <div className="m-sub">
+                  {recorder.clipUrl
+                    ? 'Play the clip back. The AI analyses its last frame after you submit.'
+                    : 'Is the area the AI asked about sharp and in frame? The AI analyses it after you submit.'}
+                </div>
               </div>
             </div>
           </div>
@@ -258,7 +294,7 @@ export default function MobileEvidenceCapture({
             </button>
             <button className="m-btn accent" onClick={() => shot && onSave(item.id, shot)} disabled={!shot} id="m-use-capture">
               <span className="material-symbols-outlined">check</span>
-              Use photo
+              {recorder.clipUrl ? 'Use clip' : 'Use photo'}
             </button>
           </div>
         </>

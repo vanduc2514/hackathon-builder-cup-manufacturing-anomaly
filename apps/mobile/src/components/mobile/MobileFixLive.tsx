@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import type { WorkOrder } from '../../types/mobile';
+import { useCamera } from '../../hooks/useCamera';
 import { useGeminiLive, type LiveConnection } from '../../hooks/useGeminiLive';
 import { useOemManual } from '../../hooks/useOemManual';
-import { copilotPrompts, WORN_INSERT_PHOTO_URL } from './copilotPrompts';
+import { CAMERA_FRAME_WIDTH, cameraPrompt, copilotPrompts, WORN_INSERT_PHOTO_URL } from './copilotPrompts';
 import { defectImageFor } from './mobileData';
 
 interface MobileFixLiveProps {
@@ -11,6 +12,9 @@ interface MobileFixLiveProps {
   onExit: () => void;
   onSubmit: (notes: string) => void;
 }
+
+// three.js is only downloaded when the technician opens the AR view.
+const MobileArView = lazy(() => import('./MobileArView'));
 
 const CONNECTION_LABEL: Record<LiveConnection, string> = {
   idle: 'Copilot off',
@@ -22,10 +26,13 @@ const CONNECTION_LABEL: Record<LiveConnection, string> = {
 };
 
 /**
- * Full-screen guided repair: stored defect photo, step card from the OEM checkpoints and the Technician
- * Copilot (real Gemini replies streamed as captions and spoken by the browser). The technician
- * talks to the Copilot by tapping scripted prompts. Steps are confirmed by the technician; the
- * backend exposes no checkpoint-verification endpoint, so nothing is marked "verified" by the app.
+ * Full-screen guided repair over the phone's rear camera (the stored defect photo when there is no
+ * camera), with the step card from the OEM checkpoints and the Technician Copilot (real Gemini
+ * replies streamed as captions and spoken by the browser). The technician talks to the Copilot by
+ * tapping prompts; "Ask about what I see" sends the current camera frame with the question. The
+ * AR button opens the broken machine in 3D / WebXR; the camera is released while it is open.
+ * Steps are confirmed by the technician; the backend exposes no checkpoint-verification endpoint,
+ * so nothing is marked "verified" by the app.
  */
 export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }: MobileFixLiveProps): React.ReactElement {
   const { steps: dynamicSteps, loading: manualLoading } = useOemManual(order.machine);
@@ -36,7 +43,10 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
   const [notes, setNotes] = useState('');
   const [stepOpen, setStepOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(true);
+  const [arOpen, setArOpen] = useState(false);
   const copilot = useGeminiLive(isLiveOrder, voiceGuidance);
+  const camera = useCamera(!arOpen);
+  const liveFeed = camera.ready && !camera.error;
 
   // The offline caption must never stay hidden behind the chat bubble.
   useEffect(() => {
@@ -72,6 +82,11 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
   const lastReply = [...copilot.turns].reverse().find((t) => t.speaker !== 'technician');
   const awaitingReply = copilot.streaming && (!lastReply || !lastTech || lastReply.id < lastTech.id);
   const canAsk = isLiveOrder && copilot.connection === 'ready' && !copilot.streaming;
+  const askCamera = cameraPrompt(order.machine);
+  const sendCameraFrame = () => {
+    const frame = camera.grab({ maxWidth: CAMERA_FRAME_WIDTH, quality: 0.8 });
+    if (frame) copilot.send(askCamera.text, { imageDataUrl: frame });
+  };
   const copilotCaption = ((): string => {
     if (!isLiveOrder) return 'The Copilot is available on live incidents. Follow the manual step above.';
     if (awaitingReply) return 'Thinking…';
@@ -84,7 +99,15 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
 
   return (
     <div className="m-cam">
-      <img className="m-cam-feed" src={defectImageFor(order.machine)} alt="Defective part" />
+      {!liveFeed && <img className="m-cam-feed" src={defectImageFor(order.machine)} alt="Defective part" />}
+      <video
+        ref={camera.videoRef}
+        className="m-cam-feed is-live"
+        playsInline
+        muted
+        aria-label="Live camera view"
+        hidden={!liveFeed}
+      />
       <div className="m-cam-vignette" />
 
       {/* Top bar */}
@@ -101,9 +124,15 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
             {isLiveOrder ? CONNECTION_LABEL[copilot.connection] : 'Demo guide'} · {order.machine}
           </span>
         </div>
-        <span className="m-chip dark" style={{ height: 30 }}>
-          Gemini
-        </span>
+        <button
+          className="m-ar-launch"
+          onClick={() => setArOpen(true)}
+          aria-label={`Open ${order.machine} in 3D / AR`}
+          id="m-live-open-ar"
+        >
+          <span className="material-symbols-outlined">view_in_ar</span>
+          AR
+        </button>
       </div>
 
       {/* Step card */}
@@ -213,6 +242,19 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
           </div>
         </div>
         <div className="m-prompt-chips" role="group" aria-label="Ask the Copilot">
+          {liveFeed && (
+            <button
+              key={askCamera.id}
+              className="m-prompt-chip is-camera"
+              disabled={!canAsk}
+              onClick={sendCameraFrame}
+              title={askCamera.text}
+              id="m-live-ask-camera"
+            >
+              <span className="material-symbols-outlined">{askCamera.icon}</span>
+              {askCamera.label}
+            </button>
+          )}
           {prompts.map((p) => (
             <button
               key={p.id}
@@ -256,6 +298,12 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
           <span className="material-symbols-outlined">{isLast ? 'flag' : 'arrow_forward'}</span>
         </button>
       </div>
+
+      {arOpen && (
+        <Suspense fallback={<div className="m-ar m-ar-loading">Loading 3D view…</div>}>
+          <MobileArView machine={order.machine} tool={order.suspectTool} onExit={() => setArOpen(false)} />
+        </Suspense>
+      )}
 
       {showSheet && (
         <>

@@ -1,6 +1,7 @@
 import React from 'react';
 import type { TechnicianProfile } from '../../types/mobile';
 import MobileHeader from './MobileHeader';
+import { FAULT_MODELS } from '../../lib/ar/faultModels';
 
 interface MobileSettingsProps {
   profile: TechnicianProfile;
@@ -92,6 +93,14 @@ export default function MobileSettings({
           Sign out
         </button>
         <p className="m-sub" style={{ textAlign: 'center', margin: 0 }}>kAIzen · v1.0</p>
+        <p className="m-sub" style={{ textAlign: 'center', margin: 0, fontSize: 11 }}>
+          3D model credits:{' '}
+          {FAULT_MODELS.map((m) => (
+            <a key={m.id} href={m.attribution.source} target="_blank" rel="noreferrer">
+              “{m.attribution.title}” by {m.attribution.author} ({m.attribution.license})
+            </a>
+          ))}
+        </p>
       </div>
     </>
   );

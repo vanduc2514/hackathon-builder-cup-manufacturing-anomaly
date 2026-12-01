@@ -2,6 +2,7 @@
  * Scripted technician prompts for the Copilot: the technician taps a chip instead of typing.
  * One photo chip follows the demo story (CNC-02 / T07): it first attaches the removed worn insert,
  * then, once that photo was sent, the newly fitted insert, so Gemini answers from the image.
+ * `cameraPrompt` is the live variant: it sends the real camera frame instead of a catalog photo.
  */
 export interface CopilotPrompt {
   id: string;
@@ -14,6 +15,19 @@ export interface CopilotPrompt {
   presetId?: string;
   /** Thumbnail of that preset, shown next to the technician's turn. */
   photoUrl?: string;
+}
+
+/** Width the live camera frame is scaled to before it is sent to the Copilot. */
+export const CAMERA_FRAME_WIDTH = 1024;
+
+/** Chip that sends the phone camera's current frame with the question. */
+export function cameraPrompt(machine: string): CopilotPrompt {
+  return {
+    id: 'ask-camera',
+    label: 'Ask about what I see',
+    icon: 'photo_camera',
+    text: `This is what my camera sees on ${machine} right now. What do you see, and is it safe to continue?`,
+  };
 }
 
 export const WORN_INSERT_PRESET_ID = 'preset-cnc02-tool-worn-insert-commons-bautsch-cc0';

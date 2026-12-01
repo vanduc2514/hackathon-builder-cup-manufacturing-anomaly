@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import logging
 from pathlib import Path
 from types import SimpleNamespace
@@ -221,6 +222,77 @@ def test_user_turn_with_preset_attaches_the_image_without_touching_evidence(
     assert any(p.text == "Here is the insert I removed." for p in parts)
     assert blackboard.get_state().visual_evidence is None
     assert blackboard.get_state().status == "repairing"
+
+
+def _camera_frame_b64() -> str:
+    """A real JPEG (the worn-insert catalog photo) encoded like the phone sends its camera frame."""
+    from backend.tools.preset_catalog import get_preset, load_preset_image
+
+    preset = get_preset(WORN_PRESET)
+    assert preset is not None
+    return base64.b64encode(load_preset_image(preset)).decode()
+
+
+def test_user_turn_with_camera_frame_sends_it_to_gemini_without_touching_evidence(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    gemini_available: None,
+    incident: None,
+) -> None:
+    fake = FakeStreamingClient([["I see a chipped insert edge."]])
+    _use_client(monkeypatch, fake)
+
+    def no_evidence(*_args: Any, **_kwargs: Any) -> None:
+        raise AssertionError("a Copilot camera frame must not be attached as evidence")
+
+    monkeypatch.setattr(live_mod.orchestrator, "attach_evidence", no_evidence)
+
+    with client.websocket_connect("/api/gemini-live/ws?session_id=copilot-frame") as ws:
+        ws.receive_json()
+        ws.send_json(
+            {
+                "type": "user_turn",
+                "text": "What do you see on this tool?",
+                "image_base64": _camera_frame_b64(),
+            }
+        )
+        messages = _collect_turn(ws)
+
+    assert messages[-1]["type"] == "turn_complete"
+    parts = fake.calls[0]["contents"][-1].parts
+    image_parts = [p for p in parts if p.inline_data is not None]
+    assert len(image_parts) == 1
+    assert image_parts[0].inline_data.data.startswith(b"\xff\xd8\xff")
+    assert any(p.text == "What do you see on this tool?" for p in parts)
+    assert blackboard.get_state().visual_evidence is None
+    assert blackboard.get_state().status == "repairing"
+
+
+@pytest.mark.parametrize(
+    ("extra", "expected"),
+    [
+        ({"image_base64": "not base64!!"}, "not base64"),
+        ({"image_base64": base64.b64encode(b"plain text, no image").decode()}, "not a JPEG"),
+        ({"image_base64": "AAAA", "preset_id": WORN_PRESET}, "not both"),
+    ],
+)
+def test_bad_camera_frames_are_rejected(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    gemini_available: None,
+    incident: None,
+    extra: dict[str, str],
+    expected: str,
+) -> None:
+    fake = FakeStreamingClient([["unused"]])
+    _use_client(monkeypatch, fake)
+    with client.websocket_connect("/api/gemini-live/ws?session_id=copilot-bad-frame") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "user_turn", "text": "What is this?", **extra})
+        msg = ws.receive_json()
+    assert msg["type"] == "error"
+    assert expected in msg["error_message"]
+    assert fake.calls == []
 
 
 def test_unknown_preset_is_rejected(

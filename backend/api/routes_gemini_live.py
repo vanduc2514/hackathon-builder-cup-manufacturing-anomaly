@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import binascii
 import json
 import logging
 import uuid
@@ -311,15 +312,34 @@ def _is_image(raw_bytes: bytes) -> bool:
 async def handle_user_turn(
     websocket: WebSocket, session: SessionState, payload: Dict[str, Any]
 ) -> None:
-    """Validates a `user_turn` message, resolves its preset photo and starts the Gemini turn."""
+    """Validates a `user_turn` message, resolves its photo and starts the Gemini turn.
+
+    A live camera frame (`image_base64`) only goes to Gemini with the question; unlike
+    `realtime_input` it is never attached as incident evidence, so it works in any phase.
+    """
     try:
         turn = CopilotTurnRequest.model_validate(payload)
-    except ValidationError:
-        await send_error(websocket, session, "Invalid user_turn: text is required.")
+    except ValidationError as exc:
+        if payload.get("preset_id") and payload.get("image_base64"):
+            reason = "send either preset_id or image_base64, not both"
+        elif not payload.get("text"):
+            reason = "text is required"
+        else:
+            reason = exc.errors()[0].get("msg", "invalid fields")
+        await send_error(websocket, session, f"Invalid user_turn: {reason}.")
         return
 
     image_bytes: Optional[bytes] = None
-    if turn.preset_id:
+    if turn.image_base64:
+        try:
+            image_bytes = base64.b64decode(turn.image_base64, validate=True)
+        except (binascii.Error, ValueError):
+            await send_error(websocket, session, "Invalid camera frame: not base64.")
+            return
+        if not _is_image(image_bytes):
+            await send_error(websocket, session, "Invalid camera frame: not a JPEG, PNG or WebP.")
+            return
+    elif turn.preset_id:
         preset = get_preset(turn.preset_id)
         if preset is None or not preset.image_file:
             await send_error(websocket, session, f"Unknown preset photo: {turn.preset_id}")

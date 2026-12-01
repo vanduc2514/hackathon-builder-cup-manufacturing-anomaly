@@ -148,7 +148,8 @@ mise run ar:build       # production build of apps/ar
 ### Deployment
 
 - Backend: `mise run deploy:backend` builds the container and deploys it to Cloud Run.
-- Frontend hosting (`apps/web`, `apps/mobile`) is documented in [`docs/deployment-frontend.md`](docs/deployment-frontend.md) (not yet automated).
+- Technician webapp (phone + tablet): `mise run deploy:technician` builds `apps/mobile` into the `kaizen-technician` Cloud Run service; URL from `terraform -chdir=infra/terraform output -raw technician_service_url`.
+- Frontend hosting (`apps/web`, `apps/mobile`) is documented in [`docs/deployment-frontend.md`](docs/deployment-frontend.md).
 - Standalone AR webapp: `mise run deploy:ar` (Firebase Hosting target `ar`); see [`docs/deployment-frontend.md`](docs/deployment-frontend.md#standalone-ar-webapp-appsar).
 
 ---

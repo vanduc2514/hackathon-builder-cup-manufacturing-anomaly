@@ -10,21 +10,26 @@ function fitScale(top: number): number {
   return Math.max(0.55, Math.min(1, available / PHONE_H));
 }
 
-/** Viewports at or below this width are real phones: render the app without the demo chassis. */
-const PHONE_VIEWPORT_QUERY = '(max-width: 520px)';
+/**
+ * Phones and tablets get the real app full-screen; only desktop browsing sees the demo chassis.
+ * Any touch device (coarse pointer) qualifies even when wider than 1024 px (landscape tablets).
+ */
+const APP_VIEWPORT_QUERY = '(max-width: 1024px), (any-pointer: coarse)';
+/** Wider than a phone: center the app in a readable column instead of stretching it edge to edge. */
+const TABLET_VIEWPORT_QUERY = '(min-width: 541px)';
 
-function useIsPhoneViewport(): boolean {
-  const [isPhone, setIsPhone] = useState<boolean>(() => window.matchMedia(PHONE_VIEWPORT_QUERY).matches);
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState<boolean>(() => window.matchMedia(query).matches);
 
   useEffect(() => {
-    const query = window.matchMedia(PHONE_VIEWPORT_QUERY);
-    const onChange = (event: MediaQueryListEvent) => setIsPhone(event.matches);
-    setIsPhone(query.matches);
-    query.addEventListener('change', onChange);
-    return () => query.removeEventListener('change', onChange);
-  }, []);
+    const list = window.matchMedia(query);
+    const onChange = (event: MediaQueryListEvent) => setMatches(event.matches);
+    setMatches(list.matches);
+    list.addEventListener('change', onChange);
+    return () => list.removeEventListener('change', onChange);
+  }, [query]);
 
-  return isPhone;
+  return matches;
 }
 
 interface MobileDeviceFrameProps {
@@ -35,21 +40,22 @@ interface MobileDeviceFrameProps {
 }
 
 /**
- * Presents the technician app full-screen on a phone viewport, or inside an iPhone-style
- * chassis on the desktop demo page.
+ * Presents the technician app full-screen on phone and tablet viewports, or inside an
+ * iPhone-style chassis on the desktop demo page.
  */
 export default function MobileDeviceFrame({
   incident,
   history,
   children,
 }: MobileDeviceFrameProps): React.ReactElement {
-  const isPhone = useIsPhoneViewport();
+  const isAppViewport = useMediaQuery(APP_VIEWPORT_QUERY);
+  const isTablet = useMediaQuery(TABLET_VIEWPORT_QUERY);
   const content = children ?? <MobileApp incident={incident} history={history} />;
 
-  if (isPhone) {
+  if (isAppViewport) {
     return (
-      <div className="m-bare" style={{ position: 'fixed', inset: 0, background: '#eef1f8' }}>
-        {content}
+      <div className={isTablet ? 'm-bare is-tablet' : 'm-bare'}>
+        <div className="m-bare-stage">{content}</div>
       </div>
     );
   }

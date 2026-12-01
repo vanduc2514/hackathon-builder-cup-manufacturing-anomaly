@@ -1,0 +1,15 @@
+{
+  "name": "kAIzen Technician",
+  "short_name": "kAIzen",
+  "description": "Technician app for manufacturing anomaly response",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#eef1f8",
+  "theme_color": "#eef1f8",
+  "icons": [
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/logo.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

@@ -33,6 +33,38 @@ Deploy: `mise run infra:apply` creates the `kaizen-lab-ar` Hosting site, then `m
 
 The standalone video sink (`ar_sink/`, Cloud Run `kaizen-ar-sink`) is still provisioned but **disconnected** from the webapp: WebXR camera passthrough is composited by the system and cannot be captured into a canvas `MediaStream`. Re-enable it only if the streaming feature returns.
 
+## Technician webapp on Cloud Run (`kaizen-technician`)
+
+The technician app is also served directly from Cloud Run, without Hosting in the request path, so a phone or tablet can open one URL and get the whole product (SPA + API + streams) from a single origin:
+
+| Item | Value |
+|---|---|
+| Terraform | `infra/terraform/technician.tf` (`google_cloud_run_v2_service.technician`, public invoker) |
+| Output | `terraform output -raw technician_service_url` |
+| Image | `apps/mobile/Dockerfile` — Vite build stage, then `nginxinc/nginx-unprivileged` runtime |
+| Deploy | `mise run deploy:technician` (local Docker build → Artifact Registry → roll the service) |
+| Probe | `GET /health` (Cloud Run's front end owns `/healthz`, so the webapp must not use it) |
+
+nginx renders `apps/mobile/nginx.conf.template` at container start with `BACKEND_ORIGIN` (the backend Cloud Run URI, injected by Terraform) and proxies `/api/` to it. That keeps the app **same-origin** in production:
+
+- REST calls stay relative (`/api/incidents/current`, …) and never hit CORS.
+- SSE (`/api/incidents/stream`) streams unbuffered through nginx (`proxy_buffering off`, 3600 s read timeout, Cloud Run request timeout 3600 s).
+- The Technician Copilot WebSocket (`/api/gemini-live/ws`) upgrades through nginx (`Upgrade`/`Connection` headers).
+
+Because everything is same-origin, the production build leaves `VITE_STREAM_ORIGIN` empty (the Dockerfile sets it explicitly), unlike the Hosting build which points streams at the Cloud Run origin.
+
+The build stage is pinned to `--platform=$BUILDPLATFORM`, so an arm64 Mac only emulates nothing: Node runs natively and the linux/amd64 image is assembled from the nginx base.
+
+### Responsive shell (phone / tablet / desktop)
+
+`MobileDeviceFrame` decides where the app is rendered:
+
+- **Phone** (`max-width: 540px`): full-bleed, safe-area padding, OS status bar replaces the fake one.
+- **Tablet** (`max-width: 1024px` or any coarse pointer, i.e. touch): full-height app in a centred 720 px column over a soft gradient, which also covers landscape tablets wider than 1024 px.
+- **Desktop**: the iPhone-style demo chassis used by the desktop demo pages, unchanged.
+
+The app ships a `manifest.webmanifest` with `display: standalone`, so "Add to Home Screen" opens it without browser chrome on both phones and tablets.
+
 ## Backend link
 
 The backend is the Terraform-managed Cloud Run service `kaizen-backend` in `asia-southeast1` (`infra/terraform/cloud_run.tf`; image rolled by `mise run deploy:backend`). The `/api/**` rewrite above keeps every REST call relative, which satisfies Key Invariant #5 in `AGENTS.md`.

@@ -475,6 +475,18 @@ run = "bash scripts/deploy_cloud_run.sh"
 description = "Dry-run validation of backend container build and Cloud Run deployment"
 run = "bash scripts/deploy_cloud_run.sh --dry-run"
 
+# =============================================================================
+# Technician Webapp — Cloud Run (SPA + same-origin /api proxy)
+# =============================================================================
+
+[tasks."deploy:technician"]
+description = "Build apps/mobile into the nginx Cloud Run image and roll kaizen-technician"
+run = "bash scripts/deploy_cloud_run.sh --service-name kaizen-technician --dockerfile apps/mobile/Dockerfile --context apps/mobile --health-path /health"
+
+[tasks."deploy:technician:dry"]
+description = "Dry-run validation of the technician webapp container build and Cloud Run rollout"
+run = "bash scripts/deploy_cloud_run.sh --service-name kaizen-technician --dockerfile apps/mobile/Dockerfile --context apps/mobile --health-path /health --dry-run"
+
 [tasks."deploy:factory:container"]
 description = "Build the factory container image, push it and roll the Terraform-managed Cloud Run service"
 run = "bash scripts/deploy_cloud_run.sh --service-name kaizen-factory --dockerfile simulator/Dockerfile"

@@ -2,6 +2,7 @@ locals {
   apis = [for api in [
     "run",
     "artifactregistry",
+    "cloudbuild",
     "aiplatform",
     "discoveryengine",
     "bigquery",

@@ -38,6 +38,24 @@ src/
     └── mobile.css
 ```
 
+## Production deployment (Cloud Run)
+
+`mise run deploy:technician` builds `apps/mobile/Dockerfile` (Vite build → unprivileged nginx, linux/amd64) and rolls the Terraform-managed `kaizen-technician` Cloud Run service. The URL is `terraform -chdir=infra/terraform output -raw technician_service_url`.
+
+The container is self-contained: nginx serves the SPA and proxies `/api/` (REST, SSE, the Gemini Live WebSocket) to the backend Cloud Run URI in `BACKEND_ORIGIN`, so the deployed app is fully same-origin and the bundle is built with an empty `VITE_STREAM_ORIGIN`. `GET /health` is the Cloud Run probe path (Cloud Run's front end reserves `/healthz`).
+
+See [docs/deployment-frontend.md](../../docs/deployment-frontend.md#technician-webapp-on-cloud-run-kaizen-technician) for the full topology.
+
+## Responsive shell
+
+`MobileDeviceFrame` renders the same components for every viewport:
+
+- phones (`max-width: 540px`) — full-bleed with safe-area insets;
+- tablets (`max-width: 1024px` or any coarse pointer) — full-height 720 px column, portrait and landscape;
+- desktop — the demo iPhone chassis used by the presentation pages.
+
+`public/manifest.webmanifest` enables standalone "Add to Home Screen" on phones and tablets.
+
 ## Backend connection (current state)
 
 - Reads: `GET /api/incidents/current`, SSE `/api/incidents/stream` (alternates with `/events`), `/api/copilot/manuals/{machine_id}`, `/api/telemetry/baseline`, `/api/telemetry/history`, `/api/gemini-live/status|session|sessions` and `WS /api/gemini-live/ws` (the Vite proxy has `ws: true`).

@@ -22,6 +22,7 @@ Deploy: `mise run deploy:frontend` runs `deploy:web` and `deploy:mobile`; each i
 
 `apps/ar` is a self-contained mobile AR app (React + Vite + Three.js) with no dependency on the plant backend. It composites the live camera feed and a 3D AR object onto one canvas, then publishes that canvas as a native `MediaStream` through two independent paths to the AR sink:
 
+- **Tap-to-anchor** — the object is placed by raycasting the tap through the virtual camera onto a ground plane and is normalised to a real-world height (~0.34 m), with a contact shadow and reticle so it rests on the surface. Device motion (Android) or drag (all devices) rotates the camera, so the object stays pinned while the view moves.
 - **WebRTC** — publisher/viewer SDP + ICE relayed over `/api/ar/ws/signal/{stream_id}`.
 - **WebSocket chunk relay** — `MediaRecorder` chunks over `/api/ar/ws/ingest/{stream_id}`, replayed to viewers through `/api/ar/ws/watch/{stream_id}` (MediaSource) and downloadable as the buffered container from `/api/ar/streams/{stream_id}/recording`.
 

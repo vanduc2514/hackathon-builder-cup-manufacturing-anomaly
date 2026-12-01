@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import NavBar, { type ArRoute } from '../components/NavBar';
 import {
   ArCompositorEngine,
+  DEFAULT_AR_POSE,
   captureCompressedScreenshot,
 } from '../lib/arScene';
 import {
@@ -51,8 +52,21 @@ export default function ArCapturePage({ onNavigate }: ArCapturePageProps): React
     active: boolean;
     lastX: number;
     lastY: number;
+    startX: number;
+    startY: number;
+    moved: boolean;
     pinchDist: number | null;
-  }>({ active: false, lastX: 0, lastY: 0, pinchDist: null });
+  }>({
+    active: false,
+    lastX: 0,
+    lastY: 0,
+    startX: 0,
+    startY: 0,
+    moved: false,
+    pinchDist: null,
+  });
+  const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const recenterOnOrientationRef = useRef(false);
 
   const fpsCounterRef = useRef<{ frames: number; lastStamp: number; fps: number }>({
     frames: 0,
@@ -80,6 +94,7 @@ export default function ArCapturePage({ onNavigate }: ArCapturePageProps): React
   const [ackInfo, setAckInfo] = useState<SinkTelemetryAck | null>(null);
   const [screenshotCount, setScreenshotCount] = useState(0);
   const [nextSnapshotSec, setNextSnapshotSec] = useState(5);
+  const [hasPlaced, setHasPlaced] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [recentLogs, setRecentLogs] = useState<ArLogEntry[]>([]);
   const [canvasDims] = useState(initialCanvasDimensions);
@@ -166,16 +181,23 @@ export default function ArCapturePage({ onNavigate }: ArCapturePageProps): React
     }
 
     let baseAlpha: number | null = null;
-    let baseBeta: number | null = null;
+    const DEG = Math.PI / 180;
 
     const onOrientation = (ev: DeviceOrientationEvent): void => {
       if (ev.alpha === null || ev.beta === null) return;
       if (baseAlpha === null) baseAlpha = ev.alpha;
-      if (baseBeta === null) baseBeta = ev.beta;
 
-      const dYaw = (((ev.alpha - baseAlpha + 540) % 360) - 180) * (Math.PI / 180) * 0.45;
-      const dPitch = (ev.beta - baseBeta) * (Math.PI / 180) * 0.35;
-      engineRef.current?.setGyroOffset(dYaw, dPitch);
+      // alpha follows the compass heading; beta is the device tilt where 90 is
+      // upright, so (beta - 90) is the real downward camera pitch.
+      const yaw = (((ev.alpha - baseAlpha + 540) % 360) - 180) * DEG;
+      const pitch = (ev.beta - 90) * DEG;
+      engineRef.current?.setGyroOffset(yaw, pitch);
+
+      if (recenterOnOrientationRef.current) {
+        recenterOnOrientationRef.current = false;
+        engineRef.current?.placeDefault();
+        setHasPlaced(false);
+      }
     };
 
     window.addEventListener('deviceorientation', onOrientation);
@@ -326,6 +348,8 @@ export default function ArCapturePage({ onNavigate }: ArCapturePageProps): React
         setChunksSent(0);
         setAckInfo(null);
         setVideoActive(true);
+        engineRef.current?.placeDefault();
+        setHasPlaced(false);
         setNextSnapshotSec(5);
 
         const trackSettings = stream.getVideoTracks()[0]?.getSettings();
@@ -336,6 +360,27 @@ export default function ArCapturePage({ onNavigate }: ArCapturePageProps): React
           0,
         );
         setRecentLogs((prev) => [camEntry, ...prev].slice(0, 6));
+
+        const placeEntry = appendArLog(
+          'AR',
+          'Point at the desk and tap the surface to anchor the 3D object',
+          'info',
+          0,
+        );
+        setRecentLogs((prev) => [placeEntry, ...prev].slice(0, 6));
+
+        // Android delivers orientation events without a permission prompt, so
+        // enable device-motion tracking automatically for a world-locked feel.
+        if (typeof DeviceOrientationEvent !== 'undefined') {
+          const orientationCtor = DeviceOrientationEvent as unknown as {
+            requestPermission?: unknown;
+          };
+          if (typeof orientationCtor.requestPermission !== 'function') {
+            engineRef.current?.updatePose({ yaw: 0, pitch: 0 });
+            recenterOnOrientationRef.current = true;
+            setGyroEnabled(true);
+          }
+        }
 
         const cleanId = streamId.trim() || STREAM_ID_DEFAULT;
         const publisher = new ArSinkPublisher(cleanId, compositeStream, {
@@ -395,7 +440,13 @@ export default function ArCapturePage({ onNavigate }: ArCapturePageProps): React
   const toggleGyro = async (): Promise<void> => {
     if (gyroEnabled) {
       setGyroEnabled(false);
-      pushLog('AR', 'Gyroscope AR tracking disabled');
+      engineRef.current?.setGyroOffset(0, 0);
+      engineRef.current?.updatePose({
+        yaw: DEFAULT_AR_POSE.yaw,
+        pitch: DEFAULT_AR_POSE.pitch,
+      });
+      engineRef.current?.placeDefault();
+      pushLog('AR', 'Device-motion AR tracking disabled; drag to look around');
       return;
     }
     const devOri = DeviceOrientationEvent as unknown as {
@@ -414,7 +465,9 @@ export default function ArCapturePage({ onNavigate }: ArCapturePageProps): React
       }
     }
     setGyroEnabled(true);
-    pushLog('AR', 'Gyroscope AR tracking enabled');
+    engineRef.current?.updatePose({ yaw: 0, pitch: 0 });
+    recenterOnOrientationRef.current = true;
+    pushLog('AR', 'Device-motion AR tracking enabled; the object stays pinned in the real world');
   };
 
   // Attach native stream to PIP preview whenever toggled back on.
@@ -425,46 +478,102 @@ export default function ArCapturePage({ onNavigate }: ArCapturePageProps): React
     }
   }, [showNativePip]);
 
-  // Touch & pointer drag / pinch controls directly on compositeCanvas.
+  // Pointer gestures on the composite canvas: tap to anchor, drag to look around,
+  // two fingers to resize the AR object.
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>): void => {
-    dragStateRef.current.active = true;
-    dragStateRef.current.lastX = e.clientX;
-    dragStateRef.current.lastY = e.clientY;
-  };
+    const pointers = pointersRef.current;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>): void => {
-    if (!dragStateRef.current.active || !engineRef.current) return;
-    const dx = e.clientX - dragStateRef.current.lastX;
-    const dy = e.clientY - dragStateRef.current.lastY;
-    dragStateRef.current.lastX = e.clientX;
-    dragStateRef.current.lastY = e.clientY;
-    const cur = engineRef.current.getPose();
-    engineRef.current.updatePose({
-      yaw: cur.yaw + dx * 0.01,
-      pitch: cur.pitch + dy * 0.008,
-    });
-  };
-
-  const onPointerUp = (): void => {
-    dragStateRef.current.active = false;
-  };
-
-  const onTouchMove = (e: React.TouchEvent<HTMLCanvasElement>): void => {
-    if (e.touches.length === 2 && engineRef.current) {
-      const dx = e.touches[0].clientX - e.touches[1].clientX;
-      const dy = e.touches[0].clientY - e.touches[1].clientY;
-      const dist = Math.hypot(dx, dy);
-      if (dragStateRef.current.pinchDist !== null) {
-        const ratio = dist / Math.max(1, dragStateRef.current.pinchDist);
-        const cur = engineRef.current.getPose();
-        engineRef.current.updatePose({ scale: cur.scale * ratio });
-      }
-      dragStateRef.current.pinchDist = dist;
+    if (pointers.size === 1) {
+      const state = dragStateRef.current;
+      state.active = true;
+      state.lastX = e.clientX;
+      state.lastY = e.clientY;
+      state.startX = e.clientX;
+      state.startY = e.clientY;
+      state.moved = false;
+      state.pinchDist = null;
+    } else if (pointers.size === 2) {
+      const [a, b] = Array.from(pointers.values());
+      dragStateRef.current.pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+      dragStateRef.current.active = false;
     }
   };
 
-  const onTouchEnd = (): void => {
-    dragStateRef.current.pinchDist = null;
+  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>): void => {
+    const pointers = pointersRef.current;
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    const engine = engineRef.current;
+    if (!engine) return;
+
+    if (pointers.size >= 2) {
+      const [a, b] = Array.from(pointers.values());
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      const previous = dragStateRef.current.pinchDist;
+      if (previous !== null) {
+        const ratio = dist / Math.max(1, previous);
+        engine.updatePose({ scale: engine.getPose().scale * ratio });
+      }
+      dragStateRef.current.pinchDist = dist;
+      return;
+    }
+
+    const state = dragStateRef.current;
+    if (!state.active) return;
+    const dx = e.clientX - state.lastX;
+    const dy = e.clientY - state.lastY;
+    state.lastX = e.clientX;
+    state.lastY = e.clientY;
+
+    if (Math.hypot(e.clientX - state.startX, e.clientY - state.startY) > 8) {
+      state.moved = true;
+    }
+    if (!state.moved) return;
+
+    const pose = engine.getPose();
+    engine.updatePose({
+      yaw: pose.yaw - dx * 0.006,
+      pitch: pose.pitch - dy * 0.005,
+    });
+  };
+
+  const finishPointer = (e: React.PointerEvent<HTMLCanvasElement>, allowTap: boolean): void => {
+    const pointers = pointersRef.current;
+    const wasMultiTouch = pointers.size > 1;
+    pointers.delete(e.pointerId);
+
+    const state = dragStateRef.current;
+    if (pointers.size < 2) state.pinchDist = null;
+    if (pointers.size > 0) return;
+
+    state.active = false;
+    if (!allowTap || wasMultiTouch || state.moved) return;
+
+    const canvas = compositeCanvasRef.current;
+    const engine = engineRef.current;
+    if (!canvas || !engine) return;
+
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+    const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    const ndcY = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
+
+    if (engine.placeAtNdc(ndcX, ndcY)) {
+      setHasPlaced(true);
+      pushLog('AR', 'AR object anchored on the surface you tapped');
+    } else {
+      pushLog('AR', 'Aim lower at the desk surface to anchor the object', 'warn');
+    }
+  };
+
+  const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>): void => {
+    finishPointer(e, true);
+  };
+
+  const onPointerCancel = (e: React.PointerEvent<HTMLCanvasElement>): void => {
+    finishPointer(e, false);
   };
 
   const sinkChipTone =
@@ -483,9 +592,7 @@ export default function ArCapturePage({ onNavigate }: ArCapturePageProps): React
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
-          onTouchMove={onTouchMove}
-          onTouchEnd={onTouchEnd}
+          onPointerCancel={onPointerCancel}
         />
 
         {/* Top floating glass HUD */}
@@ -538,6 +645,13 @@ export default function ArCapturePage({ onNavigate }: ArCapturePageProps): React
         </div>
 
         {/* Native captureStream() PIP preview proving video + AR object feed */}
+        {videoActive && !hasPlaced && (
+          <div className="ar-place-hint" role="status">
+            <span className="material-symbols-outlined">ads_click</span>
+            <span>Point at your desk and tap the surface to anchor the 3D object</span>
+          </div>
+        )}
+
         {videoActive && showNativePip && (
           <div className="ar-pip-card">
             <video ref={pipVideoRef} className="ar-pip-video" playsInline muted autoPlay />
@@ -594,7 +708,11 @@ export default function ArCapturePage({ onNavigate }: ArCapturePageProps): React
               <button
                 type="button"
                 className="ar-icon-btn"
-                onClick={() => engineRef.current?.resetPose()}
+                onClick={() => {
+                  engineRef.current?.resetPose();
+                  setHasPlaced(true);
+                  pushLog('AR', '3D pose reset and re-anchored in front of the camera');
+                }}
                 title="Reset 3D Pose"
                 aria-label="Reset 3D Pose"
               >

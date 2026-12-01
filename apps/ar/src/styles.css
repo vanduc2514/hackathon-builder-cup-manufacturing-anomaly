@@ -236,6 +236,36 @@ html, body, #root {
   pointer-events: none;
 }
 
+/* ===== Tap-to-place hint ===== */
+.ar-place-hint {
+  position: absolute;
+  top: 178px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 32px);
+  padding: 8px 14px;
+  border-radius: var(--radius-full);
+  background: rgba(11,18,32,.72);
+  border: 1px solid rgba(125,211,252,.45);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
+  animation: arHintPulse 2.4s ease-in-out infinite;
+}
+.ar-place-hint .material-symbols-outlined { font-size: 18px; color: #7dd3fc; }
+@keyframes arHintPulse {
+  0%, 100% { opacity: .95; }
+  50% { opacity: .62; }
+}
+
 /* ===== Chips ===== */
 .ar-chip {
   display: inline-flex;

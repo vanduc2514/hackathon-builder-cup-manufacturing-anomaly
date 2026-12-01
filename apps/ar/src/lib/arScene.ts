@@ -12,12 +12,19 @@ export interface ArPose {
   offsetY: number;
 }
 
+/** Camera sits at typical handheld height above the surface being viewed. */
+const CAMERA_EYE_HEIGHT_M = 0.45;
+const GROUND_Y = 0;
+/** Real-world height the AR object is normalised to (metres). */
+const TARGET_OBJECT_HEIGHT_M = 0.34;
+const MAX_PLACEMENT_DISTANCE_M = 8;
+
 export const DEFAULT_AR_POSE: ArPose = {
-  yaw: 0.35,
-  pitch: 0.14,
+  yaw: 0,
+  pitch: -0.34,
   scale: 1,
   offsetX: 0,
-  offsetY: -0.25,
+  offsetY: 0,
 };
 
 function buildFallbackRobot(): THREE.Group {
@@ -200,7 +207,42 @@ function buildArReticle(): THREE.Group {
   (grid.material as THREE.Material).opacity = 0.25;
   reticle.add(grid);
 
+  reticle.scale.setScalar(0.55);
   return reticle;
+}
+
+/**
+ * Soft radial blob drawn flat on the placement plane so the object reads as
+ * resting on the real surface instead of floating in mid-air.
+ */
+function buildContactShadow(): THREE.Mesh {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    grad.addColorStop(0, 'rgba(8, 12, 24, 0.55)');
+    grad.addColorStop(0.55, 'rgba(8, 12, 24, 0.22)');
+    grad.addColorStop(1, 'rgba(8, 12, 24, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.62, 0.62),
+    new THREE.MeshBasicMaterial({
+      map: texture,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.9,
+    }),
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.002;
+  shadow.renderOrder = 1;
+  return shadow;
 }
 
 export class ArCompositorEngine {
@@ -210,12 +252,18 @@ export class ArCompositorEngine {
   private readonly anchorGroup: THREE.Group;
   private readonly objectStage: THREE.Group;
   private readonly reticle: THREE.Group;
+  private readonly contactShadow: THREE.Mesh;
   private readonly clock = new THREE.Clock();
 
   private robotModel: THREE.Group | null = null;
   private robotMixer: THREE.AnimationMixer | null = null;
+  private robotBaseY = 0;
   private spindleData: { group: THREE.Group; rotor: THREE.Group } | null = null;
   private cubeData: { group: THREE.Group; core: THREE.Mesh; ring: THREE.Mesh } | null = null;
+
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -GROUND_Y);
+  private readonly hitPoint = new THREE.Vector3();
 
   private activeType: ArObjectType = 'robot';
   private pose: ArPose = { ...DEFAULT_AR_POSE };
@@ -238,9 +286,9 @@ export class ArCompositorEngine {
     this.glRenderer.setClearColor(0x000000, 0);
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(48, width / height, 0.1, 40);
-    this.camera.position.set(0, 1.05, 3.3);
-    this.camera.lookAt(0, 0.65, 0);
+    this.camera = new THREE.PerspectiveCamera(48, width / height, 0.05, 40);
+    this.camera.rotation.order = 'YXZ';
+    this.camera.position.set(0, CAMERA_EYE_HEIGHT_M, 0);
 
     const hemiLight = new THREE.HemisphereLight(0xffffff, 0x64748b, 1.45);
     this.scene.add(hemiLight);
@@ -254,7 +302,11 @@ export class ArCompositorEngine {
     this.scene.add(rimLight);
 
     this.anchorGroup = new THREE.Group();
+    this.anchorGroup.position.set(0, GROUND_Y, -1.5);
     this.scene.add(this.anchorGroup);
+
+    this.contactShadow = buildContactShadow();
+    this.anchorGroup.add(this.contactShadow);
 
     this.reticle = buildArReticle();
     this.anchorGroup.add(this.reticle);
@@ -264,6 +316,42 @@ export class ArCompositorEngine {
 
     this.initObjects();
     this.setObjectType('robot');
+    this.applyCameraOrientation();
+    this.placeDefault();
+  }
+
+  private applyCameraOrientation(): void {
+    this.camera.rotation.y = this.pose.yaw + this.gyroOffset.yaw;
+    this.camera.rotation.x = this.pose.pitch + this.gyroOffset.pitch;
+  }
+
+  /**
+   * Projects a normalised device coordinate onto the surface plane and moves the
+   * AR object there. Returns false when the tap points above the horizon.
+   */
+  public placeAtNdc(ndcX: number, ndcY: number): boolean {
+    this.applyCameraOrientation();
+    this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
+    const hit = this.raycaster.ray.intersectPlane(this.groundPlane, this.hitPoint);
+    if (!hit) return false;
+
+    const distance = hit.distanceTo(this.camera.position);
+    if (distance > MAX_PLACEMENT_DISTANCE_M) {
+      const dir = hit.clone().sub(this.camera.position).normalize();
+      hit.copy(this.camera.position).addScaledVector(dir, MAX_PLACEMENT_DISTANCE_M);
+      hit.y = GROUND_Y;
+    }
+
+    this.anchorGroup.position.copy(hit);
+    return true;
+  }
+
+  public placeDefault(): void {
+    this.placeAtNdc(0, -0.22);
+  }
+
+  public isPlaced(): boolean {
+    return this.anchorGroup.position.lengthSq() > 0;
   }
 
   private initObjects(): void {
@@ -276,8 +364,6 @@ export class ArCompositorEngine {
       ROBOT_MODEL_URL,
       (gltf) => {
         const loaded = gltf.scene;
-        loaded.scale.setScalar(1.35);
-        loaded.position.y = 0.2;
         loaded.traverse((obj) => {
           const mesh = obj as THREE.Mesh;
           if (!mesh.isMesh) return;
@@ -314,13 +400,38 @@ export class ArCompositorEngine {
     while (this.objectStage.children.length > 0) {
       this.objectStage.remove(this.objectStage.children[0]);
     }
+
+    let target: THREE.Object3D | null = null;
     if (this.activeType === 'robot' && this.robotModel) {
-      this.objectStage.add(this.robotModel);
+      target = this.robotModel;
     } else if (this.activeType === 'spindle' && this.spindleData) {
-      this.objectStage.add(this.spindleData.group);
+      target = this.spindleData.group;
     } else if (this.activeType === 'cube' && this.cubeData) {
-      this.objectStage.add(this.cubeData.group);
+      target = this.cubeData.group;
     }
+    if (!target) return;
+
+    // Normalise to a real-world height and rest the bounding box on the surface
+    // plane so the object sits on the desk instead of hovering at its origin.
+    target.position.set(0, 0, 0);
+    target.scale.setScalar(1);
+    target.updateMatrixWorld(true);
+
+    const bounds = new THREE.Box3().setFromObject(target);
+    const size = bounds.getSize(new THREE.Vector3());
+    if (size.y > 0.0001) {
+      target.scale.multiplyScalar(TARGET_OBJECT_HEIGHT_M / size.y);
+    }
+
+    target.updateMatrixWorld(true);
+    const scaledBounds = new THREE.Box3().setFromObject(target);
+    const baseY = GROUND_Y - scaledBounds.min.y;
+    target.position.y = baseY;
+    if (target === this.robotModel) {
+      this.robotBaseY = baseY;
+    }
+
+    this.objectStage.add(target);
   }
 
   public setObjectType(type: ArObjectType): void {
@@ -343,13 +454,15 @@ export class ArCompositorEngine {
       ...this.pose,
       ...patch,
       scale: Math.min(2.4, Math.max(0.45, patch.scale ?? this.pose.scale)),
-      pitch: Math.min(1.0, Math.max(-0.55, patch.pitch ?? this.pose.pitch)),
+      pitch: Math.min(0.45, Math.max(-1.25, patch.pitch ?? this.pose.pitch)),
     };
   }
 
   public resetPose(): void {
     this.pose = { ...DEFAULT_AR_POSE };
     this.gyroOffset = { yaw: 0, pitch: 0 };
+    this.applyCameraOrientation();
+    this.placeDefault();
   }
 
   public setGyroOffset(yaw: number, pitch: number): void {
@@ -417,7 +530,7 @@ export class ArCompositorEngine {
       this.robotMixer.update(delta);
     }
     if (this.activeType === 'robot' && this.robotModel) {
-      this.robotModel.position.y = 0.22 + Math.sin(elapsed * 2.2) * 0.06;
+      this.robotModel.position.y = this.robotBaseY + Math.sin(elapsed * 2.2) * 0.008;
     }
     if (this.activeType === 'spindle' && this.spindleData) {
       this.spindleData.rotor.rotation.y += delta * 6.5;
@@ -430,10 +543,8 @@ export class ArCompositorEngine {
 
     this.reticle.rotation.y += delta * 0.35;
 
-    this.anchorGroup.position.set(this.pose.offsetX, this.pose.offsetY, 0);
-    this.anchorGroup.scale.setScalar(this.pose.scale);
-    this.anchorGroup.rotation.y = this.pose.yaw + this.gyroOffset.yaw;
-    this.anchorGroup.rotation.x = this.pose.pitch + this.gyroOffset.pitch;
+    this.objectStage.scale.setScalar(this.pose.scale);
+    this.applyCameraOrientation();
 
     this.glRenderer.render(this.scene, this.camera);
     ctx.drawImage(this.glRenderer.domElement, 0, 0, w, h);

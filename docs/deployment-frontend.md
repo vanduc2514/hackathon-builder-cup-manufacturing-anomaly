@@ -51,11 +51,46 @@ The target reuses the same `kaizen-backend` Cloud Run rewrite for `/api/**`, so 
 
 ### Native webapp shell
 
-There is no device simulation: `App` renders `.m-root`, which fills the browser viewport (100dvh, safe-area padding) and the browser owns the status bar.
+There is no device simulation: `App` renders `.m-root`, which fills the browser viewport (100dvh,
+safe-area padding) and the browser owns the status bar.
 
 - **Phones**: full-bleed single column.
-- **Tablets**: full-bleed single column, portrait and landscape (no fixed phone aspect ratio, no chassis).
-- **Desktop**: the same app in a centred 880 px column over the ambient gradient, so it reads as a web app rather than a stretched phone screen.
+- **Tablets**: full-bleed single column, portrait and landscape (no fixed phone aspect ratio).
+- **Desktop**: the same app in a centred 880 px column over the ambient gradient.
+
+### Demo mode vs Live plant
+
+`useDemoMode()` (persisted, default **on**) drives the header chip (`Demo` / `Live`):
+
+- **Demo** — curated demo experience: the seeded/demo work orders stay in place and the Copilot
+  uses the scripted prompt flow with browser speech.
+- **Live** — production behaviour: demo work orders are filtered out, the live incident order is
+  the source of truth, and the guided repair screen offers the **Live Copilot** (real Gemini Live).
+
+### Live Copilot (Gemini Live API)
+
+`WS /api/gemini-live/live` (`backend/api/routes_gemini_live_bridge.py`) is a true bidi bridge:
+
+| Direction | Payload |
+|---|---|
+| browser → backend | 16 kHz PCM16 mic audio (`{"type":"audio"}`), JPEG camera/AR frames (binary), typed text |
+| backend → Gemini | `send_realtime_input(audio=…, video=…)`, `send_client_content(…)` |
+| Gemini → backend | 24 kHz PCM16 audio, input/output transcriptions, interruption and turn-complete events |
+| backend → browser | `audio`, `transcript`, `interrupted`, `turn_complete`, `ready`, `error` |
+
+Model: `gemini-live-2.5-flash` on Vertex AI at the **`global`** location (`GEMINI_LIVE_MODEL`,
+`GEMINI_LIVE_LOCATION`, `GEMINI_LIVE_VOICE`; the regional endpoints reject every live model with
+1008). The system instruction combines the Copilot persona, the incident board and the live-camera
+guidance, so the agent reasons about the current incident while watching the feed.
+
+### AR camera
+
+`ArCameraView.tsx` overlays a real CC0 Poly Haven machine model on the camera feed, highlights the
+faulty component with a pulsing ring and an incident label, and composites camera + 3D into the JPEG
+frames sent to Gemini Live — so the agent sees the same annotated object the technician sees.
+Incident → model mapping: `CNC-*` → `drill_press_01`, `IM-*` → `modular_industrial_pipes_01`
+(see `apps/mobile/public/models/README.md`). A procedural drill-press stand-in is drawn when the
+asset cannot load.
 
 `apps/mobile/public/manifest.webmanifest` gives it standalone "Add to Home Screen" behaviour on phones and tablets.
 

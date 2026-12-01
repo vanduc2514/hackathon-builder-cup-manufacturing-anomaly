@@ -137,6 +137,13 @@ class SessionManager:
 manager = SessionManager()
 
 
+def _live_status() -> Dict[str, Any]:
+    """Live (bidi audio/video) capability advertised to the technician app."""
+    from backend.api.routes_gemini_live_bridge import live_status
+
+    return live_status()
+
+
 @router.get("/status")
 async def get_live_status() -> Dict[str, Any]:
     """Returns the operational status of the Technician Copilot service."""
@@ -147,6 +154,7 @@ async def get_live_status() -> Dict[str, Any]:
         "active_sessions": manager.count(),
         "model": settings.gemini_model,
         "language": COPILOT_LANGUAGE,
+        "live": _live_status(),
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 

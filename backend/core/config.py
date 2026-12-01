@@ -100,6 +100,14 @@ class Settings(BaseSettings):
     gemini_vision_model: str = "gemini-3.5-flash"
     gemini_vision_fallback_to_mock: bool = True
 
+    # Gemini Live API (real-time bidi audio/video Copilot, Technician Copilot "Live" mode).
+    # Live models are only served from the `global` Vertex location: the regional endpoints
+    # answer 1008 (model not found) for every gemini-live-* id.
+    gemini_live_enabled: bool = True
+    gemini_live_model: str = "gemini-live-2.5-flash"
+    gemini_live_location: str = "global"
+    gemini_live_voice: str = "Puck"
+
     # EMQX MQTT Settings
     mqtt_broker_host: str = "broker.emqx.io"
     mqtt_broker_port: int = 1883

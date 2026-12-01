@@ -10,6 +10,7 @@ import type {
 import { logout, useSession } from '../../api/auth';
 import { dataUrlToBlob, fetchIncidentHistory, postHandoverNote, postRepairDone, uploadIncidentEvidence } from '../../api/kaizenApi';
 import { useTelemetry } from '../../hooks/useTelemetry';
+import { useDemoMode } from '../../hooks/useDemoMode';
 import MobileNav, { type MobileTab } from './MobileNav';
 import MobileWorkList from './MobileWorkList';
 import MobileEvidenceDetail from './MobileEvidenceDetail';
@@ -58,6 +59,9 @@ function routeFor(order: WorkOrder): Route {
 }
 
 const NO_CAPTURES: Record<string, LiveCapture> = {};
+
+/** Seeded demo work orders; hidden as soon as the app runs against the live plant. */
+const DEMO_ORDER_IDS = new Set(INITIAL_WORK_ORDERS.map((o) => o.id));
 
 type NewNotification = Omit<MobileNotification, 'id' | 'time' | 'group' | 'unread'>;
 
@@ -132,6 +136,7 @@ export default function MobileApp({ incident, history }: MobileAppProps): React.
   const [profile, setProfile] = useState<TechnicianProfile>(() => createTechnicianProfile(session?.user));
   const leadName = getLeadName(profile, incident);
 
+  const { demoMode, setDemoMode } = useDemoMode();
   const [baseOrders, setBaseOrders] = useState<WorkOrder[]>(() =>
     history ? history.map((s) => summaryToWorkOrder(s, leadName)) : INITIAL_WORK_ORDERS,
   );
@@ -208,9 +213,13 @@ export default function MobileApp({ incident, history }: MobileAppProps): React.
 
   const telemetry = useTelemetry(incident?.suspect_machine);
   const captures = liveCaptures.incidentId === incident?.incident_id ? liveCaptures.items : NO_CAPTURES;
+  const liveBaseOrders = useMemo(
+    () => (demoMode ? baseOrders : baseOrders.filter((o) => !DEMO_ORDER_IDS.has(o.id))),
+    [baseOrders, demoMode],
+  );
   const orders = useMemo(
-    () => applyIncident(baseOrders, incident, leadName, telemetry, captures),
-    [baseOrders, incident, leadName, telemetry, captures],
+    () => applyIncident(liveBaseOrders, incident, leadName, telemetry, captures),
+    [liveBaseOrders, incident, leadName, telemetry, captures],
   );
 
   const route = tab === 'work-list' ? stack[stack.length - 1] : undefined;
@@ -430,6 +439,18 @@ export default function MobileApp({ incident, history }: MobileAppProps): React.
     if (!route || !order) {
       return (
         <MobileWorkList
+          trailing={
+            <button
+              className={`m-chip ${demoMode ? 'orange' : 'green'}`}
+              onClick={() => setDemoMode(!demoMode)}
+              id="m-demo-toggle"
+              title={demoMode ? 'Demo data on — tap for the live plant' : 'Live plant — tap to restore demo data'}
+              style={{ height: 28, cursor: 'pointer', border: 0 }}
+            >
+              <span className="material-symbols-outlined">{demoMode ? 'science' : 'sensors'}</span>
+              {demoMode ? 'Demo' : 'Live'}
+            </button>
+          }
           orders={orders}
           tab={workTab}
           onTabChange={setWorkTab}
@@ -479,6 +500,7 @@ export default function MobileApp({ incident, history }: MobileAppProps): React.
             handoverNotes={order.live ? incident?.handover_notes : undefined}
             onBack={pop}
             onPingLead={() => showToast(`Reminder sent to ${order.processing?.lead ?? leadName}`)}
+            onLiveCopilot={order.live ? () => push({ name: 'live', id: order.id }) : undefined}
             onAddHandoverNote={order.live ? handleAddLiveHandoverNote : undefined}
           />
         );

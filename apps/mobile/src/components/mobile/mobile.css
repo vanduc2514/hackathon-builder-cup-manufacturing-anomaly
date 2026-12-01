@@ -838,6 +838,110 @@
   100% { transform: scale(1.08) translate(3px, -2px); }
 }
 
+/* ---------- AR camera (Live Copilot) ---------- */
+
+.m-ar {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #05060a;
+  touch-action: none;
+}
+
+.m-ar-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.04);
+}
+
+.m-ar-gl {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.m-ar-badge {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 104px);
+  right: 16px;
+  left: auto;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.m-ar-badge .material-symbols-outlined { font-size: 15px; }
+
+.m-ar-anchor {
+  position: absolute;
+  right: 16px;
+  bottom: 128px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(13, 15, 23, 0.62);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: #f3f4f6;
+}
+
+.m-ar-anchor input { width: 92px; accent-color: #8b7bff; }
+.m-ar-anchor .material-symbols-outlined { font-size: 16px; color: #b9b2ff; }
+
+.m-ar-error {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  z-index: 4;
+  max-width: 80%;
+  text-align: center;
+}
+
+/* Live Copilot control row inside the transcript card */
+.m-live-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.m-live-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #0b1220;
+  background: rgba(255, 255, 255, 0.82);
+  cursor: pointer;
+}
+
+.m-live-btn.on { background: var(--accent); color: #fff; }
+.m-live-btn.off { background: rgba(255, 255, 255, 0.32); color: #0b1220; }
+.m-live-btn .material-symbols-outlined { font-size: 17px; }
+.m-live-btn:disabled { opacity: 0.55; cursor: default; }
+
 .m-cam-vignette {
   position: absolute;
   inset: 0;

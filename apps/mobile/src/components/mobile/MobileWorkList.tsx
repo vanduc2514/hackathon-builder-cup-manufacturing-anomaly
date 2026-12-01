@@ -8,6 +8,7 @@ interface MobileWorkListProps {
   tab: WorkStage;
   onTabChange: (tab: WorkStage) => void;
   onOpen: (order: WorkOrder) => void;
+  trailing?: React.ReactNode;
 }
 
 const TABS: { id: WorkStage; label: string }[] = [
@@ -28,6 +29,7 @@ export default function MobileWorkList({
   tab,
   onTabChange,
   onOpen,
+  trailing,
 }: MobileWorkListProps): React.ReactElement {
   const count = (s: WorkStage) => orders.filter((o) => o.stage === s).length;
   const index = TABS.findIndex((t) => t.id === tab);
@@ -38,6 +40,7 @@ export default function MobileWorkList({
   return (
     <>
       <MobileHeader
+        trailing={trailing}
         title="Work List"
         subtitle={`${count('active')} jobs need you · Bay 4`}
       />

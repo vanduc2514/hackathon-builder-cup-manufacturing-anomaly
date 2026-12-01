@@ -1,6 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import type { WorkOrder } from '../../types/mobile';
 import { useGeminiLive, type LiveConnection } from '../../hooks/useGeminiLive';
+import { useLiveCopilot } from '../../hooks/useLiveCopilot';
+import { useDemoMode } from '../../hooks/useDemoMode';
+// three.js + the CC0 machine assets are only needed when the AR camera opens.
+const ArCameraView = lazy(() => import('./ArCameraView'));
 import { useOemManual } from '../../hooks/useOemManual';
 import { copilotPrompts, WORN_INSERT_PHOTO_URL } from './copilotPrompts';
 import { defectImageFor } from './mobileData';
@@ -38,6 +42,17 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
   const [chatOpen, setChatOpen] = useState(true);
   const copilot = useGeminiLive(isLiveOrder, voiceGuidance);
 
+  // Live vision mode: demo mode off + a real incident => real Gemini Live Copilot with the AR camera.
+  const { demoMode } = useDemoMode();
+  const liveVision = Boolean(isLiveOrder && !demoMode);
+  const live = useLiveCopilot();
+  const [arOn, setArOn] = useState(true);
+  const stopLive = useRef(live.stop);
+  useEffect(() => {
+    stopLive.current = live.stop;
+  }, [live.stop]);
+  useEffect(() => () => stopLive.current(), []);
+
   // The offline caption must never stay hidden behind the chat bubble.
   useEffect(() => {
     if (copilot.connection === 'unavailable' || copilot.connection === 'offline') setChatOpen(true);
@@ -72,7 +87,18 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
   const lastReply = [...copilot.turns].reverse().find((t) => t.speaker !== 'technician');
   const awaitingReply = copilot.streaming && (!lastReply || !lastTech || lastReply.id < lastTech.id);
   const canAsk = isLiveOrder && copilot.connection === 'ready' && !copilot.streaming;
+  const liveTechTurn = [...live.turns].reverse().find((t) => t.speaker === 'technician');
+  const liveCopilotTurn = [...live.turns].reverse().find((t) => t.speaker === 'copilot');
+  const liveTechLine = live.technicianText || liveTechTurn?.text || '';
+  const liveCopilotLine = live.copilotText || liveCopilotTurn?.text || '';
   const copilotCaption = ((): string => {
+    if (liveVision) {
+      if (live.status === 'error') return live.error ?? 'Live Copilot failed to start.';
+      if (live.status === 'connecting') return 'Connecting to Gemini Live…';
+      if (live.status !== 'ready') return 'Start the live Copilot to talk to Gemini with the AR camera.';
+      if (liveCopilotLine) return `“${liveCopilotLine}”`;
+      return 'Live. Speak to the Copilot or point the camera at the part.';
+    }
     if (!isLiveOrder) return 'The Copilot is available on live incidents. Follow the manual step above.';
     if (awaitingReply) return 'Thinking…';
     if (lastReply) return lastReply.speaker === 'system' ? lastReply.text : `“${lastReply.text}”${lastReply.interrupted ? ' (stopped)' : ''}`;
@@ -84,7 +110,19 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
 
   return (
     <div className="m-cam">
-      <img className="m-cam-feed" src={defectImageFor(order.machine)} alt="Defective part" />
+      {liveVision && arOn ? (
+        <Suspense fallback={<div className="m-ar" aria-busy="true" />}>
+          <ArCameraView
+            machine={order.machine}
+            partLabel={order.suspectTool ? `Insert ${order.suspectTool}` : 'Faulty component'}
+            faultLabel={step.tolerance}
+            streaming={live.status === 'ready'}
+            onFrame={live.sendFrame}
+          />
+        </Suspense>
+      ) : (
+        <img className="m-cam-feed" src={defectImageFor(order.machine)} alt="Defective part" />
+      )}
       <div className="m-cam-vignette" />
 
       {/* Top bar */}
@@ -102,7 +140,7 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
           </span>
         </div>
         <span className="m-chip dark" style={{ height: 30 }}>
-          Gemini
+          {liveVision ? 'Gemini Live' : 'Gemini'}
         </span>
       </div>
 
@@ -175,7 +213,15 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
           </span>
           <div style={{ flex: 1 }}>
             <div className="who">You</div>
-            {lastTech ? (
+            {liveVision ? (
+              liveTechLine ? (
+                <div className="txt">“{liveTechLine}”</div>
+              ) : (
+                <div className="txt m-sub">
+                  {live.micOn ? 'Listening — speak normally.' : 'Microphone muted.'}
+                </div>
+              )
+            ) : lastTech ? (
               <div className="txt m-row" style={{ gap: 8 }}>
                 {lastTech.photoUrl && <img className="m-turn-photo" src={lastTech.photoUrl} alt="Photo sent to the Copilot" />}
                 <span>“{lastTech.text}”</span>
@@ -193,7 +239,7 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
             <div className="who ai m-between" style={{ gap: 6 }}>
               <span className="m-row" style={{ gap: 6 }}>
                 Copilot
-                {copilot.speaking && voiceGuidance && (
+                {(copilot.speaking || live.speaking) && voiceGuidance && (
                   <span className="m-wave" data-testid="copilot-wave" aria-label="Copilot is speaking">
                     <i />
                     <i />
@@ -202,8 +248,16 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
                   </span>
                 )}
               </span>
-              {(copilot.speaking || copilot.streaming) && (
-                <button className="m-copilot-stop" onClick={copilot.stop} id="m-live-stop" aria-label="Stop the Copilot">
+              {(copilot.speaking || copilot.streaming || live.speaking) && (
+                <button
+                  className="m-copilot-stop"
+                  onClick={() => {
+                    if (liveVision) live.interrupt();
+                    else copilot.stop();
+                  }}
+                  id="m-live-stop"
+                  aria-label="Stop the Copilot"
+                >
                   <span className="material-symbols-outlined ms-fill">stop_circle</span>
                   Stop
                 </button>
@@ -212,13 +266,48 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
             <div className="txt m-caption" aria-live="polite">{copilotCaption}</div>
           </div>
         </div>
+        {liveVision && (
+          <div className="m-live-row">
+            {live.status === 'ready' ? (
+              <>
+                <button className={`m-live-btn ${live.micOn ? 'on' : 'off'}`} onClick={() => live.setMic(!live.micOn)} id="m-live-mic">
+                  <span className="material-symbols-outlined ms-fill">{live.micOn ? 'mic' : 'mic_off'}</span>
+                  {live.micOn ? 'Mic on' : 'Muted'}
+                </button>
+                <button className={`m-live-btn ${arOn ? 'on' : 'off'}`} onClick={() => setArOn((v) => !v)} id="m-live-ar">
+                  <span className="material-symbols-outlined ms-fill">view_in_ar</span>
+                  AR {arOn ? 'on' : 'off'}
+                </button>
+                <span className="m-sub" style={{ marginLeft: 'auto', fontSize: 10.5 }}>
+                  {live.framesSent} frames · {live.model ?? 'live'}
+                </span>
+                <button className="m-live-btn off" onClick={live.stop} aria-label="End live Copilot">
+                  <span className="material-symbols-outlined ms-fill">call_end</span>
+                </button>
+              </>
+            ) : (
+              <button
+                className="m-live-btn on"
+                disabled={live.status === 'connecting'}
+                onClick={() => void live.start()}
+                id="m-live-start"
+              >
+                <span className="material-symbols-outlined ms-fill">graphic_eq</span>
+                {live.status === 'connecting' ? 'Starting…' : 'Start Live Copilot'}
+              </button>
+            )}
+          </div>
+        )}
         <div className="m-prompt-chips" role="group" aria-label="Ask the Copilot">
           {prompts.map((p) => (
             <button
               key={p.id}
               className="m-prompt-chip"
-              disabled={!canAsk}
-              onClick={() => copilot.send(p.text, { presetId: p.presetId, photoUrl: p.photoUrl })}
+              disabled={liveVision ? live.status !== 'ready' : !canAsk}
+              onClick={() => {
+                if (liveVision) live.sendText(p.text);
+                else copilot.send(p.text, { presetId: p.presetId, photoUrl: p.photoUrl });
+              }}
               title={p.text}
             >
               <span className="material-symbols-outlined">{p.icon}</span>

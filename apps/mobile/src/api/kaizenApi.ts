@@ -119,6 +119,15 @@ export function geminiLiveSocketUrl(sessionId?: string, resumptionHandle?: strin
   return withToken(`${base}/api/gemini-live/ws${q ? `?${q}` : ''}`);
 }
 
+/** Absolute ws:// or wss:// URL for the real Gemini Live bridge (audio + AR video). */
+export function liveCopilotSocketUrl(): string {
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const base = STREAM_ORIGIN
+    ? STREAM_ORIGIN.replace(/^http/, 'ws')
+    : `${proto}//${window.location.host}`;
+  return withToken(`${base}/api/gemini-live/live`);
+}
+
 /** Turns a data: URL (from a canvas capture) into a Blob for upload. */
 export async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
   const res = await fetch(dataUrl);

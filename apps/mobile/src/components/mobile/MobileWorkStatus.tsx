@@ -15,6 +15,8 @@ interface MobileWorkStatusProps {
   onBack: () => void;
   onPingLead: () => void;
   onAddHandoverNote?: (note: string) => Promise<void>;
+  /** Live incident only: call the Gemini Live Copilot with the AR camera. */
+  onLiveCopilot?: () => void;
 }
 
 interface Milestone {
@@ -110,6 +112,7 @@ export default function MobileWorkStatus({
   onBack,
   onPingLead,
   onAddHandoverNote,
+  onLiveCopilot,
 }: MobileWorkStatusProps): React.ReactElement {
   const [noteDraft, setNoteDraft] = useState('');
   const [submittingNote, setSubmittingNote] = useState(false);
@@ -171,6 +174,28 @@ export default function MobileWorkStatus({
             <h2>{order.title}</h2>
           </div>
         </div>
+
+        {onLiveCopilot && !done && (
+          <button
+            className="m-glass m-card m-row m-pressable"
+            id="m-open-live-copilot"
+            onClick={onLiveCopilot}
+            style={{ gap: 12, textAlign: 'left', border: 0, width: '100%', cursor: 'pointer' }}
+          >
+            <span
+              className="m-avatar"
+              style={{ background: 'linear-gradient(135deg,#6a5cff,#36b3f5)' }}
+              aria-hidden
+            >
+              <span className="material-symbols-outlined ms-fill">view_in_ar</span>
+            </span>
+            <span className="m-col" style={{ gap: 2, flex: 1 }}>
+              <span className="m-h3">Live Copilot · AR camera</span>
+              <span className="m-sub">Talk to Gemini with the machine model over your camera</span>
+            </span>
+            <span className="material-symbols-outlined" style={{ color: 'var(--accent)' }}>chevron_right</span>
+          </button>
+        )}
 
         {order.statusReason && (
           <section

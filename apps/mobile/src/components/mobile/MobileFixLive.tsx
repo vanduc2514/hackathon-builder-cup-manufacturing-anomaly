@@ -38,8 +38,10 @@ const CONNECTION_LABEL: Record<LiveConnection, string> = {
  * screen; while it is on, the frames sent to the AI show the model over the camera, as on screen,
  * text-only prompt chips carry that frame too, and the turn is flagged `ar_overlay` so the Copilot
  * reads the model and its fault card as the machine's condition.
- * "Place on surface" opens the machine in the phone's native AR viewer (AR Quick Look / Scene
- * Viewer), which anchors it on a real desk or floor.
+ * "Place on surface" anchors the machine on a real desk or floor. On Chrome with ARCore it runs
+ * WebXR inside this screen: the rear camera is handed to the AR session, this screen stays on top
+ * as the DOM overlay, and camera frames for the AI come from the AR session (camera image plus the
+ * placed machine). Elsewhere it opens the phone's native AR viewer (AR Quick Look / Scene Viewer).
  * Steps are confirmed by the technician; the backend exposes no checkpoint-verification endpoint,
  * so nothing is marked "verified" by the app.
  */
@@ -54,10 +56,21 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
   const [chatOpen, setChatOpen] = useState(true);
   const [arOn, setArOn] = useState(false);
   const [question, setQuestion] = useState('');
+  const [surfaceOn, setSurfaceOn] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
   const overlaySnapshot = useRef<(() => HTMLCanvasElement | null) | null>(null);
+  const surfaceCapture = useRef<(() => Promise<HTMLCanvasElement | null>) | null>(null);
   const copilot = useGeminiLive(isLiveOrder, voiceGuidance);
-  const camera = useCamera(true);
+  // Surface AR (WebXR) needs the rear camera itself, so the camera feed pauses while it runs.
+  const camera = useCamera(!surfaceOn);
   const liveFeed = camera.ready && !camera.error;
+  /** A live view the Copilot can be shown: the camera feed or the surface AR session. */
+  const canSee = liveFeed || surfaceOn;
+  const onSurfaceChange = (active: boolean) => {
+    // Free the camera before ARCore asks for it, not after the next render.
+    if (active) camera.stream?.getTracks().forEach((t) => t.stop());
+    setSurfaceOn(active);
+  };
 
   // The offline caption must never stay hidden behind the chat bubble.
   useEffect(() => {
@@ -95,28 +108,51 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
   const canAsk = isLiveOrder && copilot.connection === 'ready' && !copilot.streaming;
   const askCamera = cameraPrompt(order.machine);
   /** The camera frame, with the 3D machine drawn over it while the AR overlay is on. */
-  const currentFrame = (): SendOptions | null => {
+  const cameraFrame = (): SendOptions | null => {
     if (!liveFeed) return null;
     const overlay = arOn ? (overlaySnapshot.current?.() ?? null) : null;
     const imageDataUrl = camera.grab({ maxWidth: CAMERA_FRAME_WIDTH, quality: 0.8, overlay });
     return imageDataUrl ? { imageDataUrl, arOverlay: overlay !== null } : null;
   };
-  const sendCameraFrame = () => {
-    const frame = currentFrame();
-    if (frame) copilot.send(askCamera.text, frame);
+  /**
+   * Hands `use` the current frame: straight away from the camera feed, or on the next AR frame
+   * while surface AR runs (the camera image with the placed machine).
+   */
+  const withFrame = (use: (frame: SendOptions | null) => void) => {
+    if (!surfaceOn) {
+      use(cameraFrame());
+      return;
+    }
+    const capture = surfaceCapture.current;
+    if (!capture) {
+      use(null);
+      return;
+    }
+    void capture()
+      .catch(() => null)
+      .then((canvas) => use(canvas ? { imageDataUrl: canvas.toDataURL('image/jpeg', 0.8), arOverlay: true } : null));
   };
+  const sendCameraFrame = () =>
+    withFrame((frame) => {
+      if (frame) copilot.send(askCamera.text, frame);
+    });
   // While the AR overlay is on, text-only chips ("What is wrong?") also carry the frame, so the
   // Copilot answers from the machine on screen.
   const sendPrompt = (p: CopilotPrompt) => {
-    const frame = !p.presetId && arOn ? currentFrame() : null;
-    copilot.send(p.text, frame ?? { presetId: p.presetId, photoUrl: p.photoUrl });
+    const fallback = { presetId: p.presetId, photoUrl: p.photoUrl };
+    if (p.presetId || !arOn) {
+      copilot.send(p.text, fallback);
+      return;
+    }
+    withFrame((frame) => copilot.send(p.text, frame ?? fallback));
   };
   const askTyped = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const text = question.trim();
     if (!text || !canAsk) return;
-    const frame = currentFrame();
-    if (copilot.send(text, frame ?? undefined)) setQuestion('');
+    withFrame((frame) => {
+      if (copilot.send(text, frame ?? undefined)) setQuestion((q) => (q.trim() === text ? '' : q));
+    });
   };
   const copilotCaption = ((): string => {
     if (!isLiveOrder) return 'The Copilot is available on live incidents. Follow the manual step above.';
@@ -129,20 +165,27 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
   })();
 
   return (
-    <div className="m-cam">
-      {!liveFeed && <img className="m-cam-feed" src={defectImageFor(order.machine)} alt="Defective part" />}
+    <div className="m-cam" ref={rootRef}>
+      {!liveFeed && !surfaceOn && <img className="m-cam-feed" src={defectImageFor(order.machine)} alt="Defective part" />}
       <video
         ref={camera.videoRef}
         className="m-cam-feed is-live"
         playsInline
         muted
         aria-label="Live camera view"
-        hidden={!liveFeed}
+        hidden={!liveFeed || surfaceOn}
       />
-      <div className="m-cam-vignette" />
+      {!surfaceOn && <div className="m-cam-vignette" />}
       {arOn && (
         <Suspense fallback={<div className="m-hint-pill m-glass-dark m-ar-status">Loading 3D view…</div>}>
-          <MachineOverlayView machine={order.machine} tool={order.suspectTool} snapshotRef={overlaySnapshot} />
+          <MachineOverlayView
+            machine={order.machine}
+            tool={order.suspectTool}
+            snapshotRef={overlaySnapshot}
+            surfaceRootRef={rootRef}
+            captureRef={surfaceCapture}
+            onSurfaceChange={onSurfaceChange}
+          />
         </Suspense>
       )}
 
@@ -279,7 +322,7 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
           </div>
         </div>
         <div className="m-prompt-chips" role="group" aria-label="Ask the Copilot">
-          {liveFeed && (
+          {canSee && (
             <button
               key={askCamera.id}
               className="m-prompt-chip is-camera"
@@ -311,7 +354,7 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             maxLength={MAX_QUESTION_LENGTH}
-            placeholder={liveFeed ? 'Ask the Copilot about what you see…' : 'Ask the Copilot…'}
+            placeholder={canSee ? 'Ask the Copilot about what you see…' : 'Ask the Copilot…'}
             aria-label="Question for the Copilot"
             enterKeyHint="send"
             disabled={!canAsk}
@@ -321,7 +364,7 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
             type="submit"
             className="m-ask-send"
             disabled={!canAsk || !question.trim()}
-            aria-label={liveFeed ? 'Send question with the camera view' : 'Send question'}
+            aria-label={canSee ? 'Send question with the camera view' : 'Send question'}
             id="m-live-send"
           >
             <span className="material-symbols-outlined ms-fill">send</span>

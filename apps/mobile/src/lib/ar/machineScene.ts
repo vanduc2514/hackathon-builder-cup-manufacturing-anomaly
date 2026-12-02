@@ -2,8 +2,9 @@
  * The broken machine as a three.js group: the loaded model scaled to real-world size plus a
  * fault rig that shows the demo failure (tool insert flank wear) the way the incident describes
  * it: a spinning cutter with one glowing worn insert, sparks and aluminium chips thrown off the
- * cut, a scratched workpiece on the table, chatter vibration and a card with the readings. It can
- * switch to a "fixed" look. Shared by the AR overlay and the non-AR preview.
+ * cut, a scratched workpiece on the table, chatter vibration and a card with the readings. The card is hidden
+ * on screen and only drawn into the frames sent to the Copilot (`setCardVisible`). It can switch
+ * to a "fixed" look. Shared by the AR overlay and the non-AR preview.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -249,6 +250,7 @@ export class MachineScene {
   private top = 0;
   private state: MachineState = 'fault';
   private cardText: FaultCard;
+  private cardVisible = false;
 
   constructor(
     private readonly model: FaultModel,
@@ -288,6 +290,13 @@ export class MachineScene {
     this.workpieceMat.needsUpdate = true;
     for (const p of this.particles) p.sprite.visible = fault && this.loaded;
     this.buildCard();
+  }
+
+  /** Shows the card and its leader line; only for renders that go to the Copilot. */
+  public setCardVisible(visible: boolean): void {
+    this.cardVisible = visible;
+    if (this.card) this.card.visible = visible;
+    if (this.leader) this.leader.visible = visible;
   }
 
   public setCard(card: FaultCard): void {
@@ -441,6 +450,8 @@ export class MachineScene {
       new THREE.LineBasicMaterial({ color: fault ? FAULT_RED : FIXED_GREEN, transparent: true, opacity: 0.8 }),
     );
     this.leader = leader;
+    card.visible = this.cardVisible;
+    leader.visible = this.cardVisible;
     this.rig.add(card, leader);
   }
 

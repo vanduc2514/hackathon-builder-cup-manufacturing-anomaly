@@ -63,7 +63,7 @@ This file is the authoritative reference for AI coding agents and human contribu
 │   │   └── package.json
 │   ├── mobile/                 # Technician mobile app (:3001)
 │   │   ├── src/
-│   │   │   └── lib/ar/         # three.js broken-machine scene drawn over the Fix Live camera feed, model registry (faultModels.ts), native surface AR via model-viewer (surfaceAr.ts: Quick Look / Scene Viewer)
+│   │   │   └── lib/ar/         # three.js broken-machine scene drawn over the Fix Live camera feed, model registry (faultModels.ts), surface AR: in-page WebXR hit-test placement in Fix Live (surfaceSession.ts, Android Chrome) with native fallback via model-viewer (surfaceAr.ts: Quick Look / Scene Viewer)
 │   │   ├── public/models/      # CC-BY GLB machine models (credited in Settings and README)
 │   │   ├── vite.config.ts      # Dev proxy: /api (+ WebSocket) → $API_PROXY_TARGET
 │   │   └── package.json

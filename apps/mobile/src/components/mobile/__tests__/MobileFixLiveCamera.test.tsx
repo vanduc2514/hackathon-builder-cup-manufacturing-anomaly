@@ -19,17 +19,38 @@ vi.mock('../../../hooks/useCamera', () => ({
 }));
 
 const overlayCanvas = { id: 'overlay-canvas' } as unknown as HTMLCanvasElement;
+const xrCanvas = { toDataURL: vi.fn(() => 'data:image/jpeg;base64,XRFRAME') } as unknown as HTMLCanvasElement;
 
 vi.mock('../MachineOverlayView', () => ({
   default: ({
     machine,
     snapshotRef,
+    captureRef,
+    onSurfaceChange,
   }: {
     machine: string;
     snapshotRef?: { current: (() => HTMLCanvasElement | null) | null };
+    captureRef?: { current: (() => Promise<HTMLCanvasElement | null>) | null };
+    onSurfaceChange?: (active: boolean) => void;
   }) => {
     if (snapshotRef) snapshotRef.current = () => overlayCanvas;
-    return <div data-testid="ar-overlay">3D {machine}</div>;
+    return (
+      <>
+        <div data-testid="ar-overlay">3D {machine}</div>
+        <button
+          type="button"
+          onClick={() => {
+            if (captureRef) captureRef.current = () => Promise.resolve(xrCanvas);
+            onSurfaceChange?.(true);
+          }}
+        >
+          start surface
+        </button>
+        <button type="button" onClick={() => onSurfaceChange?.(false)}>
+          end surface
+        </button>
+      </>
+    );
   },
 }));
 
@@ -225,5 +246,23 @@ describe('MobileFixLive with the real camera', () => {
     expect(input.value).toBe('');
     // Locked while the reply streams.
     expect(input.disabled).toBe(true);
+  });
+
+  it('hands the camera to surface AR and sends frames from the AR session', async () => {
+    const ws = await renderReady();
+    fireEvent.click(screen.getByRole('button', { name: 'Show CNC-02 in 3D over the camera' }));
+    await screen.findByTestId('ar-overlay');
+    fireEvent.click(screen.getByRole('button', { name: 'start surface' }));
+
+    expect(vi.mocked(useCamera).mock.lastCall?.[0]).toBe(false);
+    expect((screen.getByLabelText('Live camera view') as HTMLVideoElement).hidden).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: /Ask about what I see/ }));
+
+    await waitFor(() => expect(ws.sent).toHaveLength(1));
+    expect(grab).not.toHaveBeenCalled();
+    expect(ws.sent[0]).toMatchObject({ image_base64: 'XRFRAME', ar_overlay: true });
+
+    fireEvent.click(screen.getByRole('button', { name: 'end surface' }));
+    expect(vi.mocked(useCamera).mock.lastCall?.[0]).toBe(true);
   });
 });

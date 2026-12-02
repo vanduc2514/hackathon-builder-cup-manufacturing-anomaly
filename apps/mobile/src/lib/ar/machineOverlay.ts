@@ -2,7 +2,8 @@
  * Draws the broken machine on a transparent canvas laid over the live camera feed, centred in
  * the upper-middle of the screen. The technician turns it (`rotateBy`) and resizes it
  * (`setScale`) with gestures. `snapshot` hands the canvas to the camera grab so the frame sent to
- * the AI shows the machine where the technician sees it.
+ * the AI shows the machine where the technician sees it, plus the fault card, which is not shown
+ * on screen.
  */
 import * as THREE from 'three';
 import { MachineScene, type MachineState } from './machineScene';
@@ -89,7 +90,9 @@ export class MachineOverlay {
    * the WebGL picture is only readable in the same task as the render.
    */
   public snapshot(): HTMLCanvasElement {
+    this.machine.setCardVisible(true);
     this.renderer.render(this.scene, this.camera);
+    this.machine.setCardVisible(false);
     return this.renderer.domElement;
   }
 

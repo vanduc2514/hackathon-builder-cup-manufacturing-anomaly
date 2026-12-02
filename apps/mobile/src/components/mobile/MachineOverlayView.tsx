@@ -7,6 +7,8 @@ import SurfaceArButton from './SurfaceArButton';
 interface MachineOverlayViewProps {
   machine: string;
   tool?: string;
+  /** Set to a function that renders the machine and returns its canvas, for camera frames. */
+  snapshotRef?: React.MutableRefObject<(() => HTMLCanvasElement | null) | null>;
 }
 
 /** Radians the machine turns per pixel of horizontal drag. */
@@ -18,7 +20,7 @@ const ROTATE_PER_PX = 0.012;
  * same machine in the phone's native AR viewer, anchored to a real desk or floor. The HUD above
  * stays usable because it sits on top of this layer.
  */
-export default function MachineOverlayView({ machine, tool }: MachineOverlayViewProps): React.ReactElement {
+export default function MachineOverlayView({ machine, tool, snapshotRef }: MachineOverlayViewProps): React.ReactElement {
   const hostRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<MachineOverlay | null>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -43,11 +45,13 @@ export default function MachineOverlayView({ machine, tool }: MachineOverlayView
     }
     overlay.setScale(scaleRef.current);
     overlayRef.current = overlay;
+    if (snapshotRef) snapshotRef.current = () => overlay.snapshot();
     return () => {
+      if (snapshotRef) snapshotRef.current = null;
       overlay.dispose();
       overlayRef.current = null;
     };
-  }, [machine, tool]);
+  }, [machine, tool, snapshotRef]);
 
   const changeState = (next: MachineState) => {
     setState(next);

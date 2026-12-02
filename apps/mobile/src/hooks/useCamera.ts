@@ -4,6 +4,7 @@
  * to a file picker instead of uploading a fake image.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { coverCrop } from '../lib/cameraFrame';
 
 export interface Camera {
   videoRef: React.RefObject<HTMLVideoElement>;
@@ -14,6 +15,8 @@ export interface Camera {
   /**
    * Current frame as a JPEG data URL, or null when the camera is not ready. `maxWidth` scales
    * the frame down (keeping its aspect ratio) for payloads that do not need full resolution.
+   * With an `overlay` (e.g. the 3D machine canvas), the frame is cropped to what the video shows
+   * on screen (`object-fit: cover`) and the overlay is drawn on top, so it matches the screen.
    */
   grab: (options?: GrabOptions) => string | null;
   setTorch: (on: boolean) => void;
@@ -22,6 +25,8 @@ export interface Camera {
 export interface GrabOptions {
   maxWidth?: number;
   quality?: number;
+  /** Full-screen layer drawn over the frame, laid out like the video element on screen. */
+  overlay?: CanvasImageSource | null;
 }
 
 export function useCamera(enabled: boolean): Camera {
@@ -71,11 +76,18 @@ export function useCamera(enabled: boolean): Camera {
   const grab = useCallback((options?: GrabOptions): string | null => {
     const video = videoRef.current;
     if (!video || !video.videoWidth) return null;
-    const scale = options?.maxWidth ? Math.min(1, options.maxWidth / video.videoWidth) : 1;
+    const overlay = options?.overlay ?? null;
+    const crop =
+      overlay && video.clientWidth && video.clientHeight
+        ? coverCrop(video.videoWidth, video.videoHeight, video.clientWidth, video.clientHeight)
+        : { sx: 0, sy: 0, sw: video.videoWidth, sh: video.videoHeight };
+    const scale = options?.maxWidth ? Math.min(1, options.maxWidth / crop.sw) : 1;
     const canvas = document.createElement('canvas');
-    canvas.width = Math.round(video.videoWidth * scale);
-    canvas.height = Math.round(video.videoHeight * scale);
-    canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.width = Math.round(crop.sw * scale);
+    canvas.height = Math.round(crop.sh * scale);
+    const ctx = canvas.getContext('2d');
+    ctx?.drawImage(video, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, canvas.width, canvas.height);
+    if (overlay) ctx?.drawImage(overlay, 0, 0, canvas.width, canvas.height);
     return canvas.toDataURL('image/jpeg', options?.quality ?? 0.88);
   }, []);
 

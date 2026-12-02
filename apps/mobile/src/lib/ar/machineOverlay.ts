@@ -1,7 +1,8 @@
 /**
  * Draws the broken machine on a transparent canvas laid over the live camera feed, centred in
  * the upper-middle of the screen. The technician turns it (`rotateBy`) and resizes it
- * (`setScale`) with gestures; the camera feed underneath, not this canvas, is what the AI sees.
+ * (`setScale`) with gestures. `snapshot` hands the canvas to the camera grab so the frame sent to
+ * the AI shows the machine where the technician sees it.
  */
 import * as THREE from 'three';
 import { MachineScene, type MachineState } from './machineScene';
@@ -81,6 +82,15 @@ export class MachineOverlay {
 
   public setScale(scale: number): void {
     this.turntable.scale.setScalar(clampOverlayScale(scale));
+  }
+
+  /**
+   * Renders now and returns the canvas. Draw it straight away: without `preserveDrawingBuffer`
+   * the WebGL picture is only readable in the same task as the render.
+   */
+  public snapshot(): HTMLCanvasElement {
+    this.renderer.render(this.scene, this.camera);
+    return this.renderer.domElement;
   }
 
   public dispose(): void {

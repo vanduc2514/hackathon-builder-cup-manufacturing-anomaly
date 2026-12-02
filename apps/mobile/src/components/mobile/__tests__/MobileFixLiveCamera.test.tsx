@@ -18,8 +18,19 @@ vi.mock('../../../hooks/useCamera', () => ({
   })),
 }));
 
+const overlayCanvas = { id: 'overlay-canvas' } as unknown as HTMLCanvasElement;
+
 vi.mock('../MachineOverlayView', () => ({
-  default: ({ machine }: { machine: string }) => <div data-testid="ar-overlay">3D {machine}</div>,
+  default: ({
+    machine,
+    snapshotRef,
+  }: {
+    machine: string;
+    snapshotRef?: { current: (() => HTMLCanvasElement | null) | null };
+  }) => {
+    if (snapshotRef) snapshotRef.current = () => overlayCanvas;
+    return <div data-testid="ar-overlay">3D {machine}</div>;
+  },
 }));
 
 vi.mock('../../../hooks/useOemManual', () => ({
@@ -132,7 +143,7 @@ describe('MobileFixLive with the real camera', () => {
     const ws = await renderReady();
     fireEvent.click(screen.getByRole('button', { name: /Ask about what I see/ }));
 
-    expect(grab).toHaveBeenCalledWith({ maxWidth: 1024, quality: 0.8 });
+    expect(grab).toHaveBeenCalledWith({ maxWidth: 1024, quality: 0.8, overlay: null });
     expect(ws.sent).toEqual([
       {
         type: 'user_turn',
@@ -143,6 +154,16 @@ describe('MobileFixLive with the real camera', () => {
     expect((screen.getByAltText('Photo sent to the Copilot') as HTMLImageElement).src).toBe(
       'data:image/jpeg;base64,FRAME',
     );
+  });
+
+  it('draws the 3D machine into the camera frame while AR is on', async () => {
+    const ws = await renderReady();
+    fireEvent.click(screen.getByRole('button', { name: 'Show CNC-02 in 3D over the camera' }));
+    await screen.findByTestId('ar-overlay');
+    fireEvent.click(screen.getByRole('button', { name: /Ask about what I see/ }));
+
+    expect(grab).toHaveBeenCalledWith({ maxWidth: 1024, quality: 0.8, overlay: overlayCanvas });
+    expect(ws.sent).toHaveLength(1);
   });
 
   it('lays the 3D machine over the same camera screen and keeps the camera and Copilot on', async () => {

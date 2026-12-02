@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import type { WorkOrder } from '../../types/mobile';
 import { useCamera } from '../../hooks/useCamera';
 import { useGeminiLive, type LiveConnection } from '../../hooks/useGeminiLive';
@@ -35,7 +35,7 @@ const CONNECTION_LABEL: Record<LiveConnection, string> = {
  * tapping prompts or typing a question; "Ask about what I see" and typed questions send the
  * current camera frame with the question. The AR button lays the broken machine in 3D over the
  * same camera view (turn it with a finger, pinch to resize), so camera, AI and model stay on one
- * screen; the frames sent to the AI are the camera's, without the model.
+ * screen; while it is on, the frames sent to the AI show the model over the camera, as on screen.
  * "Place on surface" opens the machine in the phone's native AR viewer (AR Quick Look / Scene
  * Viewer), which anchors it on a real desk or floor.
  * Steps are confirmed by the technician; the backend exposes no checkpoint-verification endpoint,
@@ -52,6 +52,7 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
   const [chatOpen, setChatOpen] = useState(true);
   const [arOn, setArOn] = useState(false);
   const [question, setQuestion] = useState('');
+  const overlaySnapshot = useRef<(() => HTMLCanvasElement | null) | null>(null);
   const copilot = useGeminiLive(isLiveOrder, voiceGuidance);
   const camera = useCamera(true);
   const liveFeed = camera.ready && !camera.error;
@@ -92,7 +93,13 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
   const canAsk = isLiveOrder && copilot.connection === 'ready' && !copilot.streaming;
   const askCamera = cameraPrompt(order.machine);
   const currentFrame = (): string | null =>
-    liveFeed ? camera.grab({ maxWidth: CAMERA_FRAME_WIDTH, quality: 0.8 }) : null;
+    liveFeed
+      ? camera.grab({
+          maxWidth: CAMERA_FRAME_WIDTH,
+          quality: 0.8,
+          overlay: arOn ? (overlaySnapshot.current?.() ?? null) : null,
+        })
+      : null;
   const sendCameraFrame = () => {
     const frame = currentFrame();
     if (frame) copilot.send(askCamera.text, { imageDataUrl: frame });
@@ -128,7 +135,7 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
       <div className="m-cam-vignette" />
       {arOn && (
         <Suspense fallback={<div className="m-hint-pill m-glass-dark m-ar-status">Loading 3D view…</div>}>
-          <MachineOverlayView machine={order.machine} tool={order.suspectTool} />
+          <MachineOverlayView machine={order.machine} tool={order.suspectTool} snapshotRef={overlaySnapshot} />
         </Suspense>
       )}
 

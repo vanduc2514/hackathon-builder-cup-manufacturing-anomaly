@@ -1524,6 +1524,13 @@ class CopilotTurnRequest(BaseModel):
         max_length=3_000_000,
         description="Base64 image (JPEG/PNG/WebP) of the phone camera's current view",
     )
+    ar_overlay: bool = Field(
+        default=False,
+        description=(
+            "The camera frame shows the app's AR digital twin of the faulty machine drawn over "
+            "the live view; ignored without image_base64"
+        ),
+    )
 
     @model_validator(mode="after")
     def _one_image_source(self) -> "CopilotTurnRequest":

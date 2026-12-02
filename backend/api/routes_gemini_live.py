@@ -187,6 +187,7 @@ async def run_copilot_turn(
     session: SessionState,
     user_text: str,
     image_bytes: Optional[bytes] = None,
+    ar_overlay: bool = False,
 ) -> None:
     """One technician turn: stream the Gemini reply as `text_delta` messages, then `turn_complete`.
 
@@ -211,6 +212,7 @@ async def run_copilot_turn(
             user_text=user_text,
             history=list(session.history),
             image_bytes=image_bytes,
+            ar_overlay=ar_overlay,
             client=get_gemini_client(),
         ):
             reply.append(delta)
@@ -268,11 +270,12 @@ async def start_turn(
     session: SessionState,
     user_text: str,
     image_bytes: Optional[bytes] = None,
+    ar_overlay: bool = False,
 ) -> None:
     """Replaces any in-flight reply with a new Gemini turn running in the background."""
     await cancel_generation(session)
     session.active_generation_task = asyncio.create_task(
-        run_copilot_turn(websocket, session, user_text, image_bytes)
+        run_copilot_turn(websocket, session, user_text, image_bytes, ar_overlay)
     )
 
 
@@ -346,7 +349,8 @@ async def handle_user_turn(
             return
         image_bytes = await asyncio.to_thread(load_preset_image, preset)
 
-    await start_turn(websocket, session, turn.text, image_bytes)
+    ar_overlay = turn.ar_overlay and turn.image_base64 is not None
+    await start_turn(websocket, session, turn.text, image_bytes, ar_overlay)
 
 
 @router.websocket("/ws")

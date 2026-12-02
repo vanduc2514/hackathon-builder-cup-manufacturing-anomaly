@@ -225,6 +225,16 @@ export interface IncidentSummary {
   impact?: ImpactMetrics | null;
 }
 
+/** Mirrors `CopilotTurnRequest`: one technician turn sent over the Copilot WebSocket. */
+export interface CopilotTurnRequest {
+  type: 'user_turn';
+  text: string;
+  preset_id?: string;
+  image_base64?: string;
+  /** The camera frame shows the AR digital twin of the faulty machine over the live view. */
+  ar_overlay?: boolean;
+}
+
 /** Mirrors `VisualEvidencePayload`: the Copilot's read of a technician photo. */
 export interface VisualEvidencePayload {
   image_id: string;

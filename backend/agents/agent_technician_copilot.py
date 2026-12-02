@@ -81,6 +81,7 @@ STRICT GROUNDING:
 1. Take every procedure step, part number, torque, tolerance and measurement limit only from the SOP excerpts or the incident context below. Name the source when you give a step, for example "According to the OEM manual, page 112".
 2. If the SOP excerpts do not contain a value, say there is no documented value and tell the technician to ask the shift leader. Never invent numbers.
 3. When a photo is attached, describe what you actually see on the part or insert and relate it to the incident. Do not assume anything the photo does not show.
+4. When a photo is marked as an AR digital twin view, the 3D machine, its fault card and its effects show the machine's current condition from live telemetry and the incident board: read them as the machine's state, not as an illustration, and say which readings you used.
 
 REFUSAL:
 If the technician asks for something outside the documented design (for example overriding a safety sensor or running the spindle beyond its limits), refuse with: "{REFUSAL_MESSAGE}"
@@ -145,16 +146,39 @@ def build_copilot_system_instruction(
     )
 
 
+def build_ar_overlay_note(state: IncidentState) -> str:
+    """Tells Gemini that the camera frame carries the AR digital twin of the faulty machine."""
+    machine = state.suspect_machine or "the machine"
+    tool = state.suspect_tool or "the cutting tool"
+    return (
+        f"[Photo context] This is the technician's live camera view with Kaizen's AR digital twin "
+        f"of {machine} drawn over it. The twin is rendered from live telemetry and the incident "
+        f"board: the red marker and pulsing ring mark where {tool} cuts, the glowing insert is the "
+        f"worn {tool} insert, the sparks and chips come off that cut, the block on the table is "
+        f"the machined part with its surface scratches, and the card above the machine lists the "
+        f"measured readings. A green card marked Fixed means the technician switched the twin to "
+        f"the repaired state. Describe this as the machine's current condition."
+    )
+
+
 def build_copilot_contents(
-    history: list[tuple[str, str]], user_text: str, image_bytes: bytes | None
+    history: list[tuple[str, str]],
+    user_text: str,
+    image_bytes: bytes | None,
+    image_note: str | None = None,
 ) -> list[types.Content]:
-    """Chat history (last N turns) plus the current technician turn, with the photo when sent."""
+    """Chat history (last N turns) plus the current technician turn, with the photo when sent.
+
+    `image_note` is sent right before the photo to say what the photo shows (e.g. the AR twin).
+    """
     contents = [
         types.Content(role=role, parts=[types.Part.from_text(text=text)])
         for role, text in history[-COPILOT_HISTORY_TURNS:]
     ]
     parts = [types.Part.from_text(text=user_text)]
     if image_bytes:
+        if image_note:
+            parts.append(types.Part.from_text(text=image_note))
         parts.append(
             types.Part.from_bytes(data=normalize_image(image_bytes), mime_type="image/jpeg")
         )
@@ -168,12 +192,14 @@ async def stream_copilot_reply(
     user_text: str,
     history: list[tuple[str, str]],
     image_bytes: bytes | None = None,
+    ar_overlay: bool = False,
     client: Any | None = None,
 ) -> AsyncIterator[str]:
     """One real Gemini `generate_content_stream` call; yields the reply text chunk by chunk.
 
-    `history` holds `(role, text)` pairs with role "user" or "model", oldest first. Raises on
-    API failure; the caller reports it to the technician.
+    `history` holds `(role, text)` pairs with role "user" or "model", oldest first. With
+    `ar_overlay` the photo is introduced as the AR digital twin view. Raises on API failure; the
+    caller reports it to the technician.
     """
     equipment_id = state.suspect_machine or "CNC-02"
     sop_context = await fetch_copilot_sop_context(state, user_text)
@@ -184,10 +210,14 @@ async def stream_copilot_reply(
         temperature=COPILOT_TEMPERATURE,
         max_output_tokens=COPILOT_MAX_OUTPUT_TOKENS,
     )
-    contents = build_copilot_contents(history, user_text, image_bytes)
+    image_note = build_ar_overlay_note(state) if ar_overlay else None
+    contents = build_copilot_contents(history, user_text, image_bytes, image_note)
     gemini_client = client or get_gemini_client()
     logger.info(
-        "gemini_call kind=copilot model=%s image=%s", settings.gemini_model, bool(image_bytes)
+        "gemini_call kind=copilot model=%s image=%s ar_overlay=%s",
+        settings.gemini_model,
+        bool(image_bytes),
+        ar_overlay,
     )
     stream = await gemini_client.aio.models.generate_content_stream(
         model=settings.gemini_model, contents=contents, config=config

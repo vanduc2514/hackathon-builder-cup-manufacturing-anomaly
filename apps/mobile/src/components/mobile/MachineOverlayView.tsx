@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { faultLabel, faultModelFor } from '../../lib/ar/faultModels';
+import { faultCard, faultModelFor } from '../../lib/ar/faultModels';
 import { MachineOverlay, clampOverlayScale } from '../../lib/ar/machineOverlay';
 import type { MachineState } from '../../lib/ar/machineScene';
 import SurfaceArButton from './SurfaceArButton';
@@ -35,7 +35,7 @@ export default function MachineOverlayView({ machine, tool, snapshotRef }: Machi
     if (!host) return undefined;
     let overlay: MachineOverlay;
     try {
-      overlay = new MachineOverlay(host, faultModelFor(machine), faultLabel(machine, tool), {
+      overlay = new MachineOverlay(host, faultModelFor(machine), faultCard(machine, tool), {
         onLoaded: () => setLoaded(true),
         onError: setError,
       });

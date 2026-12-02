@@ -14,7 +14,7 @@ import {
   geminiLiveSocketUrl,
   listGeminiLiveSessions,
 } from '../api/kaizenApi';
-import type { GeminiLiveServerMessage, GeminiLiveServiceStatus } from '../types';
+import type { CopilotTurnRequest, GeminiLiveServerMessage, GeminiLiveServiceStatus } from '../types';
 
 export type LiveConnection = 'idle' | 'connecting' | 'ready' | 'reconnecting' | 'unavailable' | 'offline';
 
@@ -33,6 +33,8 @@ export interface SendOptions {
   photoUrl?: string;
   /** Live camera frame (JPEG data URL) sent with the turn; also shown as its thumbnail. */
   imageDataUrl?: string;
+  /** The frame has the 3D machine drawn over the camera view (the AR overlay was on). */
+  arOverlay?: boolean;
 }
 
 /** Strips the `data:image/...;base64,` prefix of a data URL. */
@@ -286,13 +288,10 @@ export function useGeminiLive(enabled: boolean, voiceOn: boolean): GeminiLive {
       const frame = options?.imageDataUrl;
       addTurn({ speaker: 'technician', text, photoUrl: frame ?? options?.photoUrl });
       setStreaming(true);
-      ws.send(
-        JSON.stringify(
-          frame
-            ? { type: 'user_turn', text, image_base64: dataUrlToBase64(frame) }
-            : { type: 'user_turn', text, preset_id: options?.presetId },
-        ),
-      );
+      const turn: CopilotTurnRequest = frame
+        ? { type: 'user_turn', text, image_base64: dataUrlToBase64(frame), ...(options?.arOverlay ? { ar_overlay: true } : {}) }
+        : { type: 'user_turn', text, preset_id: options?.presetId };
+      ws.send(JSON.stringify(turn));
       return true;
     },
     [addTurn, cancelSpeech],

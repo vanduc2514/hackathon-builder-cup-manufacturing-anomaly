@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { MachineScene, type MachineState } from './machineScene';
-import type { FaultModel } from './faultModels';
+import type { FaultCard, FaultModel } from './faultModels';
 
 export const OVERLAY_SCALE_MIN = 0.5;
 export const OVERLAY_SCALE_MAX = 3;
@@ -14,7 +14,7 @@ export const OVERLAY_SCALE_MAX = 3;
 /** Point the camera looks at, below the machine's centre so it sits above the Copilot box. */
 const LOOK_AT = new THREE.Vector3(0, -0.07, 0);
 const CAMERA_POSITION = new THREE.Vector3(0, 0.5, 1.75);
-/** Starting turn of the machine so it shows a 3/4 view with the faulty tool post facing out. */
+/** Starting turn of the machine so it shows a 3/4 view with the faulty spindle facing out. */
 const BASE_YAW = -0.45;
 
 export function clampOverlayScale(scale: number): number {
@@ -38,7 +38,7 @@ export class MachineOverlay {
   constructor(
     private readonly container: HTMLElement,
     model: FaultModel,
-    label: string,
+    card: FaultCard,
     callbacks: MachineOverlayCallbacks = {},
   ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
@@ -55,7 +55,7 @@ export class MachineOverlay {
     fill.position.set(-2, 1.5, -1.5);
     this.scene.add(key, fill);
 
-    this.machine = new MachineScene(model, label, callbacks.onLoaded, callbacks.onError);
+    this.machine = new MachineScene(model, card, callbacks.onLoaded, callbacks.onError);
     this.turntable.rotation.y = BASE_YAW;
     this.turntable.add(this.machine.root);
     this.scene.add(this.turntable);

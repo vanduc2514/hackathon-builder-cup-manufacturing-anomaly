@@ -106,6 +106,16 @@ All image assets are curated, licensed, normalized to long edge $\le 1024\text{ 
 | **5. Line Recovery & Shift Leader Sign-Off** | `01:10–01:25` (15s) | Machine resumes. Conveyor feeds clean parts past optical inspection. | Incident enters `verifying`. StreakGate counts up: `12/50` → `34/50` → `50/50` (sampling real camera frames with Gemini Vision). Status transitions to **`Pending Approval`**. Shift Leader clicks **`Approve 8D & Release Line`**. | Status shows *Awaiting Shift Leader Sign-Off*. | *"With repair confirmed, the line enters verification. But Kaizen Agent enforces a strict engineering invariant: lines are never released on promises. StreakGate verifies 50 consecutive defect-free parts using Gemini Vision before enabling the Shift Leader to sign off on the 8D report."* |
 | **6. Continuous Learning & Export** | `01:25–01:30` (5s) | Factory operating at nominal capacity (OEE 89.1%). | Shift leader approval records user identity. Incident status becomes `closed`. 8D report, work order, SOP revision, and impact card export to Cloud Storage (`gs://kaizen-lab-kb/incidents/`). ESG Ledger books 240 scrap avoided directly to BigQuery. | Final closed confirmation. | *"Upon sign-off, approved 8D documents export to Cloud Storage, avoided scrap is committed to BigQuery, and Continuous Learning indexes the preventative rule into Vertex AI Search. Kaizen Agent: from edge optical detection to cloud resolution in 90 seconds."* |
 
+### Beat 4 option: AR digital twin on Fix Live
+
+To show the fault in 3D during Beat 4, tap **AR** on the Fix Live screen once the incident has reached the technician (board holds CNC-02 / T07, so the Copilot's incident context is complete). The overlay draws CNC-02 as it fails: a spinning cutter with the worn T07 insert glowing, sparks and aluminium chips off the cut, a scratched AL-5083 housing on the table, chatter vibration, and a card with the readings (`T07 flank wear VB > 0.3 mm`, `Spindle vibration +35%`, `2,400 / 2,000 rated cuts`).
+
+1. With AR on, tap **What is wrong?** (or **Ask about what I see**). The frame sent to Gemini includes the 3D machine and its card, and the turn carries `ar_overlay: true`, so the Copilot reads it as the machine's current condition rather than an illustration.
+2. Tap **Show removed insert**, then **Replacement steps** (torque from the SOP).
+3. Switch the overlay to **Fixed** (green card, new WNMG-080408 insert, clean part) and tap **Before restart**.
+
+Pinch to enlarge the cutting zone before asking if the room is far from the phone. **Place on surface** shows the plain model in native AR (no fault effects).
+
 ---
 
 ## 5. Architectural Invariants & Decoupling Guarantees

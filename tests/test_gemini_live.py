@@ -266,6 +266,56 @@ def test_user_turn_with_camera_frame_sends_it_to_gemini_without_touching_evidenc
     assert any(p.text == "What do you see on this tool?" for p in parts)
     assert blackboard.get_state().visual_evidence is None
     assert blackboard.get_state().status == "repairing"
+    assert not any("AR digital twin" in (p.text or "") for p in parts)
+
+
+def test_ar_overlay_frame_is_introduced_as_the_digital_twin_view(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    gemini_available: None,
+    incident: None,
+) -> None:
+    fake = FakeStreamingClient([["The T07 insert is glowing and the housing is scratched."]])
+    _use_client(monkeypatch, fake)
+
+    with client.websocket_connect("/api/gemini-live/ws?session_id=copilot-ar") as ws:
+        ws.receive_json()
+        ws.send_json(
+            {
+                "type": "user_turn",
+                "text": "What is wrong?",
+                "image_base64": _camera_frame_b64(),
+                "ar_overlay": True,
+            }
+        )
+        messages = _collect_turn(ws)
+
+    assert messages[-1]["type"] == "turn_complete"
+    parts = fake.calls[0]["contents"][-1].parts
+    assert parts[0].text == "What is wrong?"
+    assert "AR digital twin of CNC-02" in parts[1].text
+    assert "T07" in parts[1].text
+    assert parts[2].inline_data is not None
+    assert "AR digital twin view" in str(fake.calls[0]["config"].system_instruction)
+
+
+def test_ar_overlay_without_a_frame_adds_no_photo_note(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    gemini_available: None,
+    incident: None,
+) -> None:
+    fake = FakeStreamingClient([["Follow the SOP."]])
+    _use_client(monkeypatch, fake)
+
+    with client.websocket_connect("/api/gemini-live/ws?session_id=copilot-ar-text") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "user_turn", "text": "What is wrong?", "ar_overlay": True})
+        messages = _collect_turn(ws)
+
+    assert messages[-1]["type"] == "turn_complete"
+    parts = fake.calls[0]["contents"][-1].parts
+    assert [p.text for p in parts] == ["What is wrong?"]
 
 
 @pytest.mark.parametrize(

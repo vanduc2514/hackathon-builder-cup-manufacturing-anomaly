@@ -1,9 +1,9 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import type { WorkOrder } from '../../types/mobile';
 import { useCamera } from '../../hooks/useCamera';
-import { useGeminiLive, type LiveConnection } from '../../hooks/useGeminiLive';
+import { useGeminiLive, type LiveConnection, type SendOptions } from '../../hooks/useGeminiLive';
 import { useOemManual } from '../../hooks/useOemManual';
-import { CAMERA_FRAME_WIDTH, cameraPrompt, copilotPrompts, WORN_INSERT_PHOTO_URL } from './copilotPrompts';
+import { CAMERA_FRAME_WIDTH, cameraPrompt, copilotPrompts, WORN_INSERT_PHOTO_URL, type CopilotPrompt } from './copilotPrompts';
 import { defectImageFor } from './mobileData';
 
 interface MobileFixLiveProps {
@@ -35,7 +35,9 @@ const CONNECTION_LABEL: Record<LiveConnection, string> = {
  * tapping prompts or typing a question; "Ask about what I see" and typed questions send the
  * current camera frame with the question. The AR button lays the broken machine in 3D over the
  * same camera view (turn it with a finger, pinch to resize), so camera, AI and model stay on one
- * screen; while it is on, the frames sent to the AI show the model over the camera, as on screen.
+ * screen; while it is on, the frames sent to the AI show the model over the camera, as on screen,
+ * text-only prompt chips carry that frame too, and the turn is flagged `ar_overlay` so the Copilot
+ * reads the model and its fault card as the machine's condition.
  * "Place on surface" opens the machine in the phone's native AR viewer (AR Quick Look / Scene
  * Viewer), which anchors it on a real desk or floor.
  * Steps are confirmed by the technician; the backend exposes no checkpoint-verification endpoint,
@@ -92,24 +94,29 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
   const awaitingReply = copilot.streaming && (!lastReply || !lastTech || lastReply.id < lastTech.id);
   const canAsk = isLiveOrder && copilot.connection === 'ready' && !copilot.streaming;
   const askCamera = cameraPrompt(order.machine);
-  const currentFrame = (): string | null =>
-    liveFeed
-      ? camera.grab({
-          maxWidth: CAMERA_FRAME_WIDTH,
-          quality: 0.8,
-          overlay: arOn ? (overlaySnapshot.current?.() ?? null) : null,
-        })
-      : null;
+  /** The camera frame, with the 3D machine drawn over it while the AR overlay is on. */
+  const currentFrame = (): SendOptions | null => {
+    if (!liveFeed) return null;
+    const overlay = arOn ? (overlaySnapshot.current?.() ?? null) : null;
+    const imageDataUrl = camera.grab({ maxWidth: CAMERA_FRAME_WIDTH, quality: 0.8, overlay });
+    return imageDataUrl ? { imageDataUrl, arOverlay: overlay !== null } : null;
+  };
   const sendCameraFrame = () => {
     const frame = currentFrame();
-    if (frame) copilot.send(askCamera.text, { imageDataUrl: frame });
+    if (frame) copilot.send(askCamera.text, frame);
+  };
+  // While the AR overlay is on, text-only chips ("What is wrong?") also carry the frame, so the
+  // Copilot answers from the machine on screen.
+  const sendPrompt = (p: CopilotPrompt) => {
+    const frame = !p.presetId && arOn ? currentFrame() : null;
+    copilot.send(p.text, frame ?? { presetId: p.presetId, photoUrl: p.photoUrl });
   };
   const askTyped = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const text = question.trim();
     if (!text || !canAsk) return;
     const frame = currentFrame();
-    if (copilot.send(text, frame ? { imageDataUrl: frame } : undefined)) setQuestion('');
+    if (copilot.send(text, frame ?? undefined)) setQuestion('');
   };
   const copilotCaption = ((): string => {
     if (!isLiveOrder) return 'The Copilot is available on live incidents. Follow the manual step above.';
@@ -290,7 +297,7 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
               key={p.id}
               className="m-prompt-chip"
               disabled={!canAsk}
-              onClick={() => copilot.send(p.text, { presetId: p.presetId, photoUrl: p.photoUrl })}
+              onClick={() => sendPrompt(p)}
               title={p.text}
             >
               <span className="material-symbols-outlined">{p.icon}</span>

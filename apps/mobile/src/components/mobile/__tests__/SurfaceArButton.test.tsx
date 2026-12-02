@@ -27,7 +27,7 @@ describe('SurfaceArButton', () => {
   it('prepares the lathe model with the fault label', async () => {
     await readyButton();
     const [, model, label] = vi.mocked(createSurfaceAr).mock.calls[0];
-    expect(model.url).toBe('/models/lathe_machine.glb');
+    expect(model.url).toBe('/models/lathe_cnc.glb');
     expect(label).toBe('CNC-02 · Insert wear T07');
   });
 

@@ -164,6 +164,33 @@ describe('MobileFixLive with the real camera', () => {
 
     expect(grab).toHaveBeenCalledWith({ maxWidth: 1024, quality: 0.8, overlay: overlayCanvas });
     expect(ws.sent).toHaveLength(1);
+    expect(ws.sent[0]).toMatchObject({ image_base64: 'FRAME', ar_overlay: true });
+  });
+
+  it('attaches the AR frame to text-only prompt chips while AR is on', async () => {
+    const ws = await renderReady();
+    fireEvent.click(screen.getByRole('button', { name: 'Show CNC-02 in 3D over the camera' }));
+    await screen.findByTestId('ar-overlay');
+    fireEvent.click(screen.getByRole('button', { name: /What is wrong\?/ }));
+
+    expect(ws.sent).toEqual([
+      {
+        type: 'user_turn',
+        text: 'What is the defect on CNC-02 and what is causing it?',
+        image_base64: 'FRAME',
+        ar_overlay: true,
+      },
+    ]);
+  });
+
+  it('keeps text-only prompt chips text-only while AR is off', async () => {
+    const ws = await renderReady();
+    fireEvent.click(screen.getByRole('button', { name: /What is wrong\?/ }));
+
+    expect(grab).not.toHaveBeenCalled();
+    expect(ws.sent).toEqual([
+      { type: 'user_turn', text: 'What is the defect on CNC-02 and what is causing it?' },
+    ]);
   });
 
   it('lays the 3D machine over the same camera screen and keeps the camera and Copilot on', async () => {

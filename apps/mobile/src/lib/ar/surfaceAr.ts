@@ -1,8 +1,9 @@
 /**
- * Opens a machine model in the phone's native AR viewer, which detects a real surface and lets
- * the technician place the model on it: AR Quick Look (ARKit) on iPhone and Scene Viewer (ARCore)
- * on Android, both via Google's <model-viewer>. model-viewer turns the GLB into a USDZ for iOS on
- * the fly, so one model file serves both.
+ * Fallback for browsers without WebXR AR (see `surfaceSession.ts`). Opens a machine model in the
+ * phone's native AR viewer, which detects a real surface and lets the technician place the model
+ * on it: AR Quick Look (ARKit) on iPhone and Scene Viewer (ARCore) elsewhere, both via Google's
+ * <model-viewer>. model-viewer turns the GLB into a USDZ for iOS on the fly, so one model file
+ * serves both.
  */
 import type { ModelViewerElement } from '@google/model-viewer';
 import type { FaultModel } from './faultModels';

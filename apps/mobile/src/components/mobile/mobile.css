@@ -1875,6 +1875,31 @@
   text-align: center;
 }
 
+/* Surface AR (WebXR): Fix Live is the DOM overlay over the camera passthrough, so it must be see-through. */
+.m-cam:xr-overlay { background: transparent; animation: none; }
+
+.m-surface-bar {
+  position: absolute;
+  top: 142px;
+  right: 14px;
+  z-index: 5;
+  display: flex;
+  gap: 8px;
+}
+
+.m-surface-bar .m-surface-ar { position: static; }
+
+.m-surface-status {
+  bottom: auto;
+  top: 196px;
+  height: auto;
+  min-height: 30px;
+  max-width: calc(100% - 28px);
+  padding: 6px 14px;
+  white-space: normal;
+  text-align: center;
+}
+
 /* Fix Live: real camera feed and its extra controls */
 .m-cam-feed.is-live { animation: none; object-fit: cover; }
 

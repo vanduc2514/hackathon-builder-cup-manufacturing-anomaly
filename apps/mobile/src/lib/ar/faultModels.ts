@@ -75,9 +75,10 @@ export interface FaultCard {
 }
 
 /**
- * The card over the machine. It is part of the camera frame sent to the Copilot, so it names the
- * symptoms the incident board holds for the demo story (CNC-02 / T07 flank wear, mirrored from
- * `backend/agents/scenario_fallbacks.py`). Without a suspect tool it stays generic.
+ * The card over the machine. It is not shown on screen; it is drawn only into the camera frame
+ * sent to the Copilot, so it names the symptoms the incident board holds for the demo story
+ * (CNC-02 / T07 flank wear, mirrored from `backend/agents/scenario_fallbacks.py`). Without a
+ * suspect tool it stays generic.
  */
 export function faultCard(machine: string, tool?: string): FaultCard {
   if (!tool) {

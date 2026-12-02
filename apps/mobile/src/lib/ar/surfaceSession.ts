@@ -3,7 +3,8 @@
  * (Chrome on ARCore Android). A reticle follows the surfaces ARCore finds; a tap places the same
  * animated `MachineScene` the camera overlay draws (fault marker, sparks, card), and it then stays
  * put as the technician walks around it. The Fix Live HUD stays on screen as the WebXR DOM overlay,
- * so the Copilot keeps working; `capture` hands it the camera image with the machine drawn in.
+ * so the Copilot keeps working; `capture` hands it the camera image with the machine drawn in,
+ * including the fault card, which is not shown on screen.
  */
 import * as THREE from 'three';
 import { MachineScene, type MachineState } from './machineScene';
@@ -357,6 +358,7 @@ export class SurfaceSession {
       renderer.autoClear = false;
       renderer.clearDepth();
       this.reticle.visible = false;
+      this.machine.setCardVisible(true);
       renderer.render(this.scene, viewCamera);
 
       const pixels = new Uint8Array(width * height * 4);
@@ -364,6 +366,7 @@ export class SurfaceSession {
       return pixelsToCanvas(pixels, width, height);
     } finally {
       this.reticle.visible = reticleShown;
+      this.machine.setCardVisible(false);
       renderer.xr.enabled = true;
       renderer.autoClear = previousAutoClear;
       renderer.setClearColor(previousClear, previousAlpha);

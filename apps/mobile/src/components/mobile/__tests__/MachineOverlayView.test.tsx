@@ -9,6 +9,10 @@ vi.mock('../../../lib/ar/machineOverlay', () => ({
   clampOverlayScale: (s: number) => Math.min(3, Math.max(0.5, s)),
 }));
 
+vi.mock('../../../lib/ar/surfaceAr', () => ({
+  createSurfaceAr: vi.fn(() => new Promise(() => undefined)),
+}));
+
 describe('MachineOverlayView', () => {
   beforeEach(() => Object.values(overlay).forEach((fn) => fn.mockClear()));
   afterEach(() => cleanup());

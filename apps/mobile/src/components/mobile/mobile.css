@@ -1841,6 +1841,40 @@
 
 .m-ar-status { bottom: auto; top: 46%; }
 
+/* Native AR (Quick Look / Scene Viewer): the viewer element is never shown, only its button. */
+.m-surface-ar-host { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
+.m-surface-ar-host .m-surface-ar-viewer { width: 1px; height: 1px; }
+
+.m-surface-ar {
+  position: absolute;
+  top: 142px;
+  right: 14px;
+  z-index: 5;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.m-surface-ar .material-symbols-outlined { font-size: 18px; }
+.m-surface-ar:disabled { opacity: 0.6; cursor: default; }
+
+.m-surface-ar-hint {
+  bottom: auto;
+  top: 196px;
+  height: auto;
+  min-height: 30px;
+  max-width: calc(100% - 28px);
+  padding: 6px 14px;
+  white-space: normal;
+  text-align: center;
+}
+
 /* Fix Live: real camera feed and its extra controls */
 .m-cam-feed.is-live { animation: none; object-fit: cover; }
 

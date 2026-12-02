@@ -36,6 +36,8 @@ const CONNECTION_LABEL: Record<LiveConnection, string> = {
  * current camera frame with the question. The AR button lays the broken machine in 3D over the
  * same camera view (turn it with a finger, pinch to resize), so camera, AI and model stay on one
  * screen; the frames sent to the AI are the camera's, without the model.
+ * "Place on surface" opens the machine in the phone's native AR viewer (AR Quick Look / Scene
+ * Viewer), which anchors it on a real desk or floor.
  * Steps are confirmed by the technician; the backend exposes no checkpoint-verification endpoint,
  * so nothing is marked "verified" by the app.
  */

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { faultLabel, faultModelFor } from '../../lib/ar/faultModels';
 import { MachineOverlay, clampOverlayScale } from '../../lib/ar/machineOverlay';
 import type { MachineState } from '../../lib/ar/machineScene';
+import SurfaceArButton from './SurfaceArButton';
 
 interface MachineOverlayViewProps {
   machine: string;
@@ -13,8 +14,9 @@ const ROTATE_PER_PX = 0.012;
 
 /**
  * The broken machine in 3D over the live camera feed. One finger turns it, two fingers resize
- * it; the chip switches between the fault and the repaired machine. The HUD above stays usable
- * because it sits on top of this layer.
+ * it; the chip switches between the fault and the repaired machine. "Place on surface" opens the
+ * same machine in the phone's native AR viewer, anchored to a real desk or floor. The HUD above
+ * stays usable because it sits on top of this layer.
  */
 export default function MachineOverlayView({ machine, tool }: MachineOverlayViewProps): React.ReactElement {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -106,6 +108,7 @@ export default function MachineOverlayView({ machine, tool }: MachineOverlayView
           </button>
         ))}
       </div>
+      <SurfaceArButton machine={machine} tool={tool} />
       {(!loaded || error) && (
         <div className="m-hint-pill m-glass-dark m-ar-status" role={error ? 'alert' : 'status'}>
           {error ?? 'Loading 3D model…'}

@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from backend.agents.orchestrator import orchestrator
 from backend.api.routes_auth import router as auth_router
 from backend.api.routes_copilot import router as copilot_router
+from backend.api.routes_copilot_live import router as copilot_live_router
 from backend.api.routes_fleet import router as fleet_router
 from backend.api.routes_gemini_live import router as gemini_live_router
 from backend.api.routes_impact import router as impact_router
@@ -84,6 +85,7 @@ app.include_router(auth_router)
 app.include_router(incidents_router, dependencies=_auth)
 app.include_router(simulation_router, dependencies=_auth)
 app.include_router(gemini_live_router, dependencies=_auth)
+app.include_router(copilot_live_router, dependencies=_auth)
 app.include_router(impact_router, dependencies=_auth)
 app.include_router(telemetry_router, dependencies=_auth)
 app.include_router(knowledge_router, dependencies=_auth)

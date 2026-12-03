@@ -30,6 +30,7 @@ src/
 │   ├── useIncidentStream.ts     # SSE + snapshot, reconnect, connection state
 │   ├── useTelemetry.ts          # /api/telemetry/baseline + /history for the suspect machine
 │   ├── useGeminiLive.ts         # Technician Copilot over WS /api/gemini-live/ws
+│   ├── useCopilotLive.ts        # Copilot live mode (voice call) over WS /api/gemini-live/voice
 │   └── useCamera.ts             # getUserMedia rear camera + frame grab
 ├── types/
 │   ├── index.ts                 # Backend model mirrors (IncidentState, ...)
@@ -45,7 +46,7 @@ src/
 
 ## Backend connection (current state)
 
-- Reads: `GET /api/incidents/current`, SSE `/api/incidents/stream` (alternates with `/events`), `/api/copilot/manuals/{machine_id}`, `/api/telemetry/baseline`, `/api/telemetry/history`, `/api/gemini-live/status|session|sessions` and `WS /api/gemini-live/ws` (the Vite proxy has `ws: true`).
+- Reads: `GET /api/incidents/current`, SSE `/api/incidents/stream` (alternates with `/events`), `/api/copilot/manuals/{machine_id}`, `/api/telemetry/baseline`, `/api/telemetry/history`, `/api/gemini-live/status|session|sessions` `WS /api/gemini-live/ws` and `WS /api/gemini-live/voice` (the Vite proxy has `ws: true`).
 - Writes: `POST /api/incidents/evidence`, only while the incident is `awaiting_evidence`.
 - The live incident is its own work order (badge Live). Demo orders (badge Demo), the AI Helper and settings are local only.
 - Full gap list: [BACKEND_FRONTEND_GAPS.md](BACKEND_FRONTEND_GAPS.md).

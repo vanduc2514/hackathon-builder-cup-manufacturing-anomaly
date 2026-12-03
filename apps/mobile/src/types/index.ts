@@ -235,6 +235,13 @@ export interface CopilotTurnRequest {
   ar_overlay?: boolean;
 }
 
+/** Mirrors `CopilotLiveClientMessage`: a JSON control message of the live (voice) socket. */
+export interface CopilotLiveClientMessage {
+  type: 'video_frame' | 'finish';
+  image_base64?: string;
+  ar_overlay?: boolean;
+}
+
 /** Mirrors `VisualEvidencePayload`: the Copilot's read of a technician photo. */
 export interface VisualEvidencePayload {
   image_id: string;
@@ -299,9 +306,12 @@ export interface GeminiLiveSessionStatus {
 }
 
 /**
- * Mirrors `GeminiLiveServerMessage` sent over `WS /api/gemini-live/ws`: `setup_complete`,
+ * Mirrors `GeminiLiveServerMessage`. Text socket `WS /api/gemini-live/ws`: `setup_complete`,
  * `text_delta` (a streamed chunk in `text`), `turn_complete` (`interrupted` when cut off),
  * `offline` / `error` (terminal for the turn, reason in `error_message`) and `pong`.
+ * Live socket `WS /api/gemini-live/voice` adds `input_transcript` / `output_transcript`,
+ * `interrupted`, `tool_activity` and `summary` (all with `text`); its audio arrives as binary
+ * PCM16 24 kHz frames.
  */
 export interface GeminiLiveServerMessage {
   type: string;

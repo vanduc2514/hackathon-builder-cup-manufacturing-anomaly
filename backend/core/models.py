@@ -1539,12 +1539,37 @@ class CopilotTurnRequest(BaseModel):
         return self
 
 
-class GeminiLiveServerMessage(BaseModel):
-    """Server -> client message of the Technician Copilot WebSocket.
+class CopilotLiveClientMessage(BaseModel):
+    """JSON control message of the Copilot live (voice) socket `WS /api/gemini-live/voice`.
 
-    `type`: setup_complete, text_delta (one streamed text chunk in `text`), turn_complete
-    (`interrupted` set when the technician cut the reply), offline / error (terminal for the
-    turn, reason in `error_message`) and pong.
+    Microphone audio travels as binary frames (PCM16, 16 kHz, mono). `video_frame` carries the
+    phone camera's current view (optionally with the AR digital twin drawn over it); it only goes
+    to Gemini and is never attached as incident evidence. `finish` ends the session and asks for
+    a summary of the conversation for the repair notes.
+    """
+
+    type: Literal["video_frame", "finish"]
+    image_base64: Optional[str] = Field(default=None, max_length=3_000_000)
+    ar_overlay: bool = False
+
+    @model_validator(mode="after")
+    def _frame_has_image(self) -> "CopilotLiveClientMessage":
+        if self.type == "video_frame" and not self.image_base64:
+            raise ValueError("video_frame requires image_base64")
+        return self
+
+
+class GeminiLiveServerMessage(BaseModel):
+    """Server -> client message of the Technician Copilot WebSockets.
+
+    Text socket (`/ws`) `type`: setup_complete, text_delta (one streamed text chunk in `text`),
+    turn_complete (`interrupted` set when the technician cut the reply), offline / error
+    (terminal for the turn, reason in `error_message`) and pong.
+    Live socket (`/voice`) adds: input_transcript / output_transcript (speech-to-text of the
+    technician / the Copilot in `text`), interrupted (the technician talked over the Copilot:
+    drop queued audio), tool_activity (a lookup is running, label in `text`) and summary
+    (repair-notes summary of the session in `text`). The Copilot's voice is sent as binary
+    PCM16 24 kHz frames.
     """
 
     type: str

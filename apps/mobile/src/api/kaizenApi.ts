@@ -106,17 +106,27 @@ export function listGeminiLiveSessions(): Promise<GeminiLiveSessionStatus[]> {
   return getJson<GeminiLiveSessionStatus[]>('/api/gemini-live/sessions');
 }
 
-/** Absolute ws:// or wss:// URL for the Gemini Live socket (stream origin, else current host). */
-export function geminiLiveSocketUrl(sessionId?: string, resumptionHandle?: string): string {
+/** Absolute ws:// or wss:// URL with the login token (stream origin, else current host). */
+function socketUrl(path: string, params?: URLSearchParams): string {
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   const base = STREAM_ORIGIN
     ? STREAM_ORIGIN.replace(/^http/, 'ws')
     : `${proto}//${window.location.host}`;
+  const q = params?.toString();
+  return withToken(`${base}${path}${q ? `?${q}` : ''}`);
+}
+
+/** URL of the Copilot text socket (stream origin, else current host). */
+export function geminiLiveSocketUrl(sessionId?: string, resumptionHandle?: string): string {
   const params = new URLSearchParams();
   if (sessionId) params.set('session_id', sessionId);
   if (resumptionHandle) params.set('resumption_handle', resumptionHandle);
-  const q = params.toString();
-  return withToken(`${base}/api/gemini-live/ws${q ? `?${q}` : ''}`);
+  return socketUrl('/api/gemini-live/ws', params);
+}
+
+/** URL of the Copilot live (voice) socket: Gemini Live audio both ways plus camera frames. */
+export function copilotLiveSocketUrl(): string {
+  return socketUrl('/api/gemini-live/voice');
 }
 
 /** Turns a data: URL (from a canvas capture) into a Blob for upload. */

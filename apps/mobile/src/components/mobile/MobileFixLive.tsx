@@ -1,9 +1,11 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import type { WorkOrder } from '../../types/mobile';
 import { useCamera } from '../../hooks/useCamera';
+import { useCopilotLive, type LiveFrame } from '../../hooks/useCopilotLive';
 import { useGeminiLive, type LiveConnection, type SendOptions } from '../../hooks/useGeminiLive';
 import { useOemManual } from '../../hooks/useOemManual';
 import { CAMERA_FRAME_WIDTH, cameraPrompt, copilotPrompts, WORN_INSERT_PHOTO_URL, type CopilotPrompt } from './copilotPrompts';
+import CopilotLiveDock from './CopilotLiveDock';
 import { defectImageFor } from './mobileData';
 
 interface MobileFixLiveProps {
@@ -44,6 +46,11 @@ const CONNECTION_LABEL: Record<LiveConnection, string> = {
  * placed machine). Elsewhere it opens the phone's native AR viewer (AR Quick Look / Scene Viewer).
  * Steps are confirmed by the technician; the backend exposes no checkpoint-verification endpoint,
  * so nothing is marked "verified" by the app.
+ * Live mode (the waveform button in place of Send while the question box is empty) turns the
+ * screen into a voice call with the Copilot over Gemini Live: the step card, chips and step
+ * controls are hidden, the Copilot walks the technician through the OEM steps one at a time when
+ * asked, sees the camera (and AR) view once a second, and Finish repair opens the repair sheet
+ * with notes summarised from the conversation.
  */
 export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }: MobileFixLiveProps): React.ReactElement {
   const { steps: dynamicSteps, loading: manualLoading } = useOemManual(order.machine);
@@ -60,7 +67,13 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
   const rootRef = useRef<HTMLDivElement>(null);
   const overlaySnapshot = useRef<(() => HTMLCanvasElement | null) | null>(null);
   const surfaceCapture = useRef<(() => Promise<HTMLCanvasElement | null>) | null>(null);
-  const copilot = useGeminiLive(isLiveOrder, voiceGuidance);
+  const live = useCopilotLive();
+  const [finishing, setFinishing] = useState(false);
+  const [finishedLive, setFinishedLive] = useState(false);
+  // Latest `withFrame` (it closes over the AR state), read by the live mode frame timer.
+  const withFrameRef = useRef<((use: (frame: SendOptions | null) => void) => void) | null>(null);
+  // The text Copilot pauses during live mode so two voices never talk at once.
+  const copilot = useGeminiLive(isLiveOrder && !live.active, voiceGuidance);
   // Surface AR (WebXR) needs the rear camera itself, so the camera feed pauses while it runs.
   const camera = useCamera(!surfaceOn);
   const liveFeed = camera.ready && !camera.error;
@@ -132,6 +145,34 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
       .catch(() => null)
       .then((canvas) => use(canvas ? { imageDataUrl: canvas.toDataURL('image/jpeg', 0.8), arOverlay: true } : null));
   };
+  withFrameRef.current = withFrame;
+  const canLive = isLiveOrder && copilot.service?.copilot_available === true && !copilot.streaming;
+  const liveFrame = (): Promise<LiveFrame | null> =>
+    new Promise((resolve) => {
+      const grab = withFrameRef.current;
+      if (!grab) {
+        resolve(null);
+        return;
+      }
+      grab((frame) =>
+        resolve(frame?.imageDataUrl ? { imageDataUrl: frame.imageDataUrl, arOverlay: Boolean(frame.arOverlay) } : null),
+      );
+    });
+  const startLive = () => {
+    if (!canLive) return;
+    copilot.stop();
+    setFinishedLive(false);
+    live.start(liveFrame);
+  };
+  const finishLive = () => {
+    setFinishing(true);
+    void live.finish().then((summary) => {
+      setFinishing(false);
+      if (summary) setNotes(summary);
+      setFinishedLive(true);
+      setShowSheet(true);
+    });
+  };
   const sendCameraFrame = () =>
     withFrame((frame) => {
       if (frame) copilot.send(askCamera.text, frame);
@@ -196,11 +237,12 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
         </button>
         <div className="m-cam-title m-glass-dark">
           <span
-            className={`m-dot ${copilot.connection === 'ready' ? 'pulse' : ''}`}
-            style={{ color: copilot.connection === 'ready' ? '#8b7bff' : '#ff9500' }}
+            className={`m-dot ${copilot.connection === 'ready' || live.active ? 'pulse' : ''}`}
+            style={{ color: copilot.connection === 'ready' || live.active ? '#8b7bff' : '#ff9500' }}
           />
           <span className="t">
-            {isLiveOrder ? CONNECTION_LABEL[copilot.connection] : 'Demo guide'} · {order.machine}
+            {live.active ? 'Copilot live' : isLiveOrder ? CONNECTION_LABEL[copilot.connection] : 'Demo guide'} ·{' '}
+            {order.machine}
           </span>
         </div>
         <button
@@ -215,8 +257,8 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
         </button>
       </div>
 
-      {/* Step card */}
-      {stepOpen ? (
+      {/* Step card (hidden in live mode: the Copilot gives the steps by voice) */}
+      {live.active ? null : stepOpen ? (
         <div key={step.id} className="m-cam-step m-glass-light-on-dark">
           <div className="m-between">
             <div className="m-row" style={{ gap: 6 }}>
@@ -267,8 +309,16 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
         </button>
       )}
 
-      {/* Transcript: streamed Copilot captions, the Stop button and the scripted prompt chips */}
-      {chatOpen ? (
+      {/* Live mode dock, else the transcript: streamed Copilot captions, Stop and the prompt chips */}
+      {live.active ? (
+        <CopilotLiveDock
+          live={live}
+          canSee={canSee}
+          finishing={finishing}
+          onExitLive={live.exit}
+          onFinish={finishLive}
+        />
+      ) : chatOpen ? (
         <div className="m-transcript m-glass-light-on-dark" style={{ animation: 'm-enter .45s var(--ease) both' }}>
         <button
           className="m-cam-min corner"
@@ -360,30 +410,55 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
             disabled={!canAsk}
             id="m-live-question"
           />
-          <button
-            type="submit"
-            className="m-ask-send"
-            disabled={!canAsk || !question.trim()}
-            aria-label={canSee ? 'Send question with the camera view' : 'Send question'}
-            id="m-live-send"
-          >
-            <span className="material-symbols-outlined ms-fill">send</span>
-          </button>
+          {question.trim() ? (
+            <button
+              type="submit"
+              className="m-ask-send"
+              disabled={!canAsk}
+              aria-label={canSee ? 'Send question with the camera view' : 'Send question'}
+              id="m-live-send"
+            >
+              <span className="material-symbols-outlined ms-fill">send</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="m-ask-send is-live"
+              disabled={!canLive}
+              onClick={startLive}
+              aria-label="Talk to the Copilot live"
+              id="m-live-start"
+            >
+              <span className="material-symbols-outlined">graphic_eq</span>
+            </button>
+          )}
         </form>
         </div>
       ) : (
-        <button
-          className="m-cam-bubble m-glass-dark chat"
-          id="m-live-chat-bubble"
-          aria-label="Open Copilot chat"
-          onClick={() => setChatOpen(true)}
-        >
-          <span className="material-symbols-outlined ms-fill">auto_awesome</span>
-          {(copilot.streaming || copilot.speaking) && <span className="dot" />}
-        </button>
+        <>
+          <button
+            className="m-cam-bubble m-glass-dark chat"
+            id="m-live-chat-bubble"
+            aria-label="Open Copilot chat"
+            onClick={() => setChatOpen(true)}
+          >
+            <span className="material-symbols-outlined ms-fill">auto_awesome</span>
+            {(copilot.streaming || copilot.speaking) && <span className="dot" />}
+          </button>
+          <button
+            className="m-cam-bubble m-glass-dark live"
+            id="m-live-start-mini"
+            aria-label="Talk to the Copilot live"
+            disabled={!canLive}
+            onClick={startLive}
+          >
+            <span className="material-symbols-outlined">graphic_eq</span>
+          </button>
+        </>
       )}
 
-      {/* Controls */}
+      {/* Controls (hidden in live mode) */}
+      {!live.active && (
       <div className="m-cam-controls">
         <div className="m-tool-group m-glass-dark">
           <button
@@ -400,23 +475,38 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
           <span className="material-symbols-outlined">{isLast ? 'flag' : 'arrow_forward'}</span>
         </button>
       </div>
+      )}
 
       {showSheet && (
         <>
-          <div className="m-sheet-backdrop" onClick={() => setShowSheet(false)} />
+          <div
+            className="m-sheet-backdrop"
+            onClick={() => {
+              setShowSheet(false);
+              setFinishedLive(false);
+            }}
+          />
           <div className="m-sheet" role="dialog" aria-label="Repair complete">
             <div className="m-sheet-grabber" />
             <div className="m-success-icon">
               <span className="material-symbols-outlined">check</span>
             </div>
             <div style={{ textAlign: 'center' }}>
-              <h2 className="m-h2">All {steps.length} steps done</h2>
+              <h2 className="m-h2">
+                {finishedLive ? `Repair of ${order.machine} finished` : `All ${steps.length} steps done`}
+              </h2>
               <p className="m-sub" style={{ marginTop: 4 }}>
                 {order.live?.repairDone
                   ? 'The AI has recorded the repair. The inline camera now checks the next parts.'
                   : 'The inline camera checks the next parts before your lead signs off.'}
               </p>
             </div>
+            {finishedLive ? (
+              <div className="m-live-summary-label">
+                <span className="material-symbols-outlined ms-fill">auto_awesome</span>
+                {notes ? 'Notes drafted from your live session. Check and edit them.' : 'Add a note on what you did.'}
+              </div>
+            ) : (
             <div className="m-glass m-list" style={{ background: 'rgba(255,255,255,.7)' }}>
               {steps.map((s) => (
                 <div key={s.id} className="m-li" style={{ padding: '8px 12px' }}>
@@ -430,6 +520,7 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
                 </div>
               ))}
             </div>
+            )}
             <textarea
               className="m-textarea"
               placeholder={

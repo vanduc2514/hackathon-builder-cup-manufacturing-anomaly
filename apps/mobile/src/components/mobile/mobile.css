@@ -1960,3 +1960,137 @@
 
 /* Evidence capture: recorded clip playback */
 .m-review-clip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+
+/* ── Copilot live mode (voice call with the Copilot over the camera view) ── */
+.m-ask-send.is-live { background: linear-gradient(135deg, var(--accent), var(--teal)); }
+.m-cam-bubble.live {
+  right: 70px;
+  bottom: 164px;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  justify-content: center;
+}
+.m-cam-bubble.live:disabled { opacity: 0.45; cursor: default; }
+
+.m-live-dock {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: calc(env(safe-area-inset-bottom) + 24px);
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  animation: m-enter 0.45s var(--ease) both;
+}
+
+.m-live-caption {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.m-live-heard {
+  font-size: 12px;
+  color: var(--ink-3);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+}
+.m-live-reply {
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 550;
+  color: var(--ink);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+.m-live-reply.is-hint { color: var(--ink-3); font-weight: 500; }
+.m-live-error { font-size: 13px; line-height: 1.4; color: var(--red); font-weight: 600; }
+.m-live-activity { align-self: flex-start; }
+
+.m-live-orb {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+}
+.m-live-orb-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: rgba(139, 123, 255, 0.28);
+  transform: scale(var(--m-orb-swell, 1));
+  transition: transform 0.12s ease-out;
+}
+.m-live-orb-core {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: linear-gradient(135deg, var(--accent), var(--teal));
+  box-shadow: 0 10px 22px -8px rgba(91, 76, 245, 0.9);
+}
+.m-live-orb-core .material-symbols-outlined { font-size: 26px; }
+.m-live-orb.is-connecting .m-live-orb-core,
+.m-live-orb.is-thinking .m-live-orb-core { animation: m-live-pulse 1.2s ease-in-out infinite; }
+.m-live-orb.is-speaking .m-live-orb-ring { animation: m-live-ripple 1.4s ease-out infinite; }
+.m-live-orb.is-listening .m-live-orb-core { animation: m-live-breathe 3s ease-in-out infinite; }
+.m-live-orb.is-error .m-live-orb-core { background: rgba(118, 128, 160, 0.7); box-shadow: none; }
+.m-live-orb.is-error .m-live-orb-ring { background: transparent; }
+
+@keyframes m-live-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+@keyframes m-live-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+@keyframes m-live-ripple {
+  0% { transform: scale(1); opacity: 0.9; }
+  100% { transform: scale(1.45); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-live-orb-core,
+  .m-live-orb-ring { animation: none !important; transition: none; }
+}
+
+.m-live-controls { display: flex; gap: 10px; justify-content: center; }
+.m-live-ctl {
+  min-width: 52px;
+  height: 52px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: transform 0.25s var(--spring), background 0.2s ease;
+}
+.m-live-ctl.on { background: rgba(255, 255, 255, 0.92); color: var(--ink); }
+.m-live-ctl:active:not(:disabled) { transform: scale(0.94); }
+.m-live-ctl:disabled { opacity: 0.4; cursor: default; }
+.m-live-ctl .material-symbols-outlined { font-size: 22px; }
+
+.m-live-finish:disabled { opacity: 0.7; cursor: default; }
+
+.m-live-summary-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.m-live-summary-label .material-symbols-outlined { font-size: 18px; color: var(--accent); }

@@ -233,10 +233,12 @@ describe('MobileFixLive with the real camera', () => {
   it('sends a typed question with the current camera frame', async () => {
     const ws = await renderReady();
     const input = screen.getByLabelText('Question for the Copilot') as HTMLInputElement;
-    const send = screen.getByRole('button', { name: 'Send question with the camera view' }) as HTMLButtonElement;
-    expect(send.disabled).toBe(true);
+    // An empty question box offers live mode in place of Send.
+    expect(screen.queryByRole('button', { name: 'Send question with the camera view' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Talk to the Copilot live' })).toBeTruthy();
 
     fireEvent.change(input, { target: { value: '  Is this chip on the insert normal?  ' } });
+    const send = screen.getByRole('button', { name: 'Send question with the camera view' }) as HTMLButtonElement;
     expect(send.disabled).toBe(false);
     fireEvent.submit(input.form as HTMLFormElement);
 

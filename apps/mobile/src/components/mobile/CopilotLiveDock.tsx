@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import type { CopilotLive } from '../../hooks/useCopilotLive';
 import CopilotLiveOrb from './CopilotLiveOrb';
 
@@ -29,9 +29,15 @@ export default function CopilotLiveDock({
         ? 'Ask anything, e.g. “How do I fix this?”'
         : 'Microphone is off. Turn it on to talk.';
   const sharing = canSee && live.cameraOn;
+  // The whole reply stays readable: the caption scrolls and follows the newest words.
+  const captionRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = captionRef.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [live.caption, live.heard, live.activity, live.error]);
   return (
     <div className="m-live-dock" aria-label="Copilot live">
-      <div className="m-live-caption m-glass-light-on-dark" aria-live="polite">
+      <div className="m-live-caption m-glass-light-on-dark" aria-live="polite" ref={captionRef}>
         {live.heard && <div className="m-live-heard">“{live.heard}”</div>}
         {live.error ? (
           <div className="m-live-error" role="alert">

@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import AsyncIterator
-from typing import Any
+from typing import Any, Literal
 
 from google.adk import Agent
 from google.genai import types
@@ -243,8 +243,11 @@ LIVE_RULES = """LIVE CONVERSATION RULES:
 3. If the technician confirms a step and asks a question in the same turn (for example "Done. What is the torque?"), first answer the question, then give the next step.
 4. GUIDING THE PROCEDURE: when asked how to fix the machine, or when the technician confirms the current step, give only the next single step of the OEM procedure, then wait. The one-step rule is about pacing the procedure; never use it as a reason to skip or postpone a question.
 5. Keep track of the current step from the conversation. If asked to repeat, repeat the current step. If asked how many steps are left, answer from the procedure.
-6. You may see the technician's camera view. Only describe what it actually shows, and say so if you cannot see the part.
-7. After the last step, tell the technician to tap Finish repair."""
+6. You may see the technician's camera view. When asked what you see, describe the latest camera frame; only describe what it actually shows, and say so if you cannot see the part.
+7. MACHINE VIEW: [Machine view] notes tell you the machine is on camera and whether it is in its FAULT or its FIXED (repaired) condition. Treat that view and those notes as the real machine in front of the technician. Never say "AR", "augmented reality", "digital twin", "3D", "model", "overlay", "render" or "simulation"; just talk about the machine.
+8. When the machine is in its FIXED condition, or the technician says the repair is done: do not repeat repair steps and do not restart the procedure. Confirm the machine looks repaired, mention the remaining final check (the dry-run test) if the technician has not confirmed it yet, then tell them to tap Finish repair.
+9. Never read several steps or the whole procedure in one reply.
+10. After the last step, tell the technician to tap Finish repair."""
 
 SEARCH_SOP_DECLARATION = types.FunctionDeclaration(
     name=LIVE_SEARCH_TOOL,
@@ -263,6 +266,32 @@ SEARCH_SOP_DECLARATION = types.FunctionDeclaration(
         required=["query"],
     ),
 )
+
+
+MachineViewState = Literal["fault", "fixed"]
+
+
+def build_machine_view_note(state: IncidentState, view_state: MachineViewState) -> str:
+    """Live-mode note telling Gemini the machine on camera and its current condition.
+
+    The phone draws the faulty machine over the camera view; the Copilot must treat it as the
+    real machine, so the note never names the AR view itself.
+    """
+    machine = state.suspect_machine or "the machine"
+    tool = state.suspect_tool or "the cutting tool"
+    if view_state == "fixed":
+        condition = (
+            f"FIXED: {machine} is now in its repaired condition. The {tool} insert has been "
+            f"replaced, the cut is clean with no sparks, and the status card shows Fixed. Treat "
+            f"the repair as done."
+        )
+    else:
+        condition = (
+            f"FAULT: {machine} is in its fault condition. The red marker shows where {tool} "
+            f"cuts and the card above the machine lists the measured readings. Describe the "
+            f"insert and the cut only as the camera frames show them."
+        )
+    return f"[Machine view] The technician's camera now shows {machine}. Condition: {condition}"
 
 
 def build_oem_procedure_context(equipment_id: str) -> str:

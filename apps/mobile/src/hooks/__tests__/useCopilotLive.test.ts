@@ -74,7 +74,7 @@ class FakeWebSocket {
   }
 }
 
-const frame: LiveFrame = { imageDataUrl: 'data:image/jpeg;base64,FRAME', arOverlay: true };
+const frame: LiveFrame = { imageDataUrl: 'data:image/jpeg;base64,FRAME', arOverlay: true, arState: 'fixed' };
 
 async function started(getFrame: () => Promise<LiveFrame | null> = () => Promise.resolve(null)) {
   const hook = renderHook(() => useCopilotLive());
@@ -154,7 +154,7 @@ describe('useCopilotLive', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(FRAME_INTERVAL_MS);
     });
-    expect(ws.json()).toEqual([{ type: 'video_frame', image_base64: 'FRAME', ar_overlay: true }]);
+    expect(ws.json()).toEqual([{ type: 'video_frame', image_base64: 'FRAME', ar_overlay: true, ar_state: 'fixed' }]);
 
     act(() => hook.result.current.setCameraOn(false));
     await act(async () => {

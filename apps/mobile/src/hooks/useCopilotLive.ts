@@ -21,6 +21,8 @@ export type LiveOrbState = 'idle' | 'connecting' | 'listening' | 'thinking' | 's
 export interface LiveFrame {
   imageDataUrl: string;
   arOverlay: boolean;
+  /** With `arOverlay`: whether the 3D machine shows its fault or its repaired (fixed) state. */
+  arState?: 'fault' | 'fixed';
 }
 
 export interface CopilotLive {
@@ -259,7 +261,7 @@ export function useCopilotLive(): CopilotLive {
               const msg: CopilotLiveClientMessage = {
                 type: 'video_frame',
                 image_base64: dataUrlToBase64(frame.imageDataUrl),
-                ...(frame.arOverlay ? { ar_overlay: true } : {}),
+                ...(frame.arOverlay ? { ar_overlay: true, ar_state: frame.arState ?? 'fault' } : {}),
               };
               ws.send(JSON.stringify(msg));
             })

@@ -1988,6 +1988,9 @@
 
 .m-live-caption {
   width: 100%;
+  max-height: 35vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 12px 14px;
   border-radius: 20px;
   display: flex;
@@ -2007,10 +2010,6 @@
   line-height: 1.4;
   font-weight: 550;
   color: var(--ink);
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
 }
 .m-live-reply.is-hint { color: var(--ink-3); font-weight: 500; }
 .m-live-error { font-size: 13px; line-height: 1.4; color: var(--red); font-weight: 600; }

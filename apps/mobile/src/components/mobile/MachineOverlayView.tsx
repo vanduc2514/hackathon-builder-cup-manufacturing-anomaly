@@ -19,6 +19,8 @@ interface MachineOverlayViewProps {
   captureRef?: React.MutableRefObject<(() => Promise<HTMLCanvasElement | null>) | null>;
   /** Surface AR started (true; release the camera now) or ended (false). */
   onSurfaceChange?: (active: boolean) => void;
+  /** The technician switched the machine between its fault and repaired (fixed) state. */
+  onStateChange?: (state: MachineState) => void;
 }
 
 type SurfacePhase = 'searching' | 'ready' | 'placed';
@@ -50,6 +52,7 @@ export default function MachineOverlayView({
   surfaceRootRef,
   captureRef,
   onSurfaceChange,
+  onStateChange,
 }: MachineOverlayViewProps): React.ReactElement {
   const hostRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<MachineOverlay | null>(null);
@@ -159,6 +162,7 @@ export default function MachineOverlayView({
     stateRef.current = next;
     overlayRef.current?.setState(next);
     surfaceRef.current?.setState(next);
+    onStateChange?.(next);
   };
 
   const rotateBy = (radians: number) => {

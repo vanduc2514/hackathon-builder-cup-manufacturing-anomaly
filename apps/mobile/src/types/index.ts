@@ -240,6 +240,8 @@ export interface CopilotLiveClientMessage {
   type: 'video_frame' | 'finish';
   image_base64?: string;
   ar_overlay?: boolean;
+  /** With `ar_overlay`: the 3D machine shows its fault or its repaired state. */
+  ar_state?: 'fault' | 'fixed';
 }
 
 /** Mirrors `VisualEvidencePayload`: the Copilot's read of a technician photo. */

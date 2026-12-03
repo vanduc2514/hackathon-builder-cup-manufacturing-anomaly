@@ -148,6 +148,10 @@ def _receive_until(ws: Any, msg_type: str) -> list[Any]:
             return got
 
 
+def _text_of(content: Any) -> str:
+    return " ".join(p.text for p in content.parts if p.text)
+
+
 def _finish(ws: Any) -> str:
     ws.send_json({"type": "finish"})
     return _receive_until(ws, "summary")[-1]["text"]
@@ -166,6 +170,22 @@ def test_live_instruction_has_incident_oem_procedure_and_one_step_rule() -> None
     assert "never use it as a reason to skip" in text
     assert "only the next single step" in text
     assert "Finish repair" in text
+    assert "FIXED condition" in text and "do not restart the procedure" in text
+    assert "Never read several steps or the whole procedure" in text
+    assert 'Never say "AR"' in text
+
+
+@pytest.mark.parametrize("view", ["fault", "fixed"])
+def test_machine_view_note_treats_the_view_as_the_real_machine(view: str) -> None:
+    note = copilot_mod.build_machine_view_note(
+        IncidentState(suspect_machine="CNC-02", suspect_tool="T07"), view
+    )
+    assert note.startswith("[Machine view]") and "CNC-02" in note
+    assert f"Condition: {view.upper()}" in note
+    for word in ("AR ", "augmented", "twin", "3D", "overlay", "render", "simulation"):
+        assert word not in note
+    # The fault note does not claim what the insert looks like: Gemini reads that from the frame.
+    assert "worn" not in note
 
 
 def test_live_instruction_without_manual_says_so() -> None:
@@ -311,10 +331,52 @@ def test_camera_frames_go_to_gemini_without_touching_evidence(
 
     videos = [c["video"] for c in session.realtime if "video" in c]
     assert len(videos) == 2 and videos[0].mime_type == "image/jpeg"
-    # The AR twin note is sent once, as context without ending the technician's turn.
+    # The machine view note is sent once, as context without ending the technician's turn.
     assert len(session.client_content) == 1
     assert session.client_content[0]["turn_complete"] is False
+    assert "Condition: FAULT" in _text_of(session.client_content[0]["turns"])
     assert blackboard.get_state().visual_evidence is None
+
+
+def test_switching_the_machine_to_fixed_tells_gemini_once(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, incident: None
+) -> None:
+    session = FakeLiveSession([])
+    _use(monkeypatch, FakeLiveClient([session]))
+    frame = base64.b64encode(_jpeg()).decode()
+    with client.websocket_connect(VOICE_URL) as ws:
+        ws.receive_json()
+        for ar_state in ("fault", "fault", "fixed", "fixed"):
+            ws.send_json(
+                {
+                    "type": "video_frame",
+                    "image_base64": frame,
+                    "ar_overlay": True,
+                    "ar_state": ar_state,
+                }
+            )
+        ws.send_json({"type": "video_frame", "image_base64": frame, "ar_state": "broken"})
+        assert _receive_until(ws, "error")[-1]["error_message"].startswith("Invalid live message")
+        _finish(ws)
+
+    notes = [_text_of(c["turns"]) for c in session.client_content]
+    assert len(notes) == 2
+    assert "Condition: FAULT" in notes[0]
+    assert "Condition: FIXED" in notes[1] and "Treat the repair as done" in notes[1]
+
+
+def test_plain_camera_frames_send_no_machine_view_note(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, incident: None
+) -> None:
+    session = FakeLiveSession([])
+    _use(monkeypatch, FakeLiveClient([session]))
+    frame = base64.b64encode(_jpeg()).decode()
+    with client.websocket_connect(VOICE_URL) as ws:
+        ws.receive_json()
+        ws.send_json({"type": "video_frame", "image_base64": frame, "ar_state": "fixed"})
+        _finish(ws)
+    assert session.client_content == []
+    assert len([c for c in session.realtime if "video" in c]) == 1
 
 
 def test_invalid_control_message_is_reported(

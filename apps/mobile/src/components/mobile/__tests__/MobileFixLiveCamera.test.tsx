@@ -27,11 +27,13 @@ vi.mock('../MachineOverlayView', () => ({
     snapshotRef,
     captureRef,
     onSurfaceChange,
+    onStateChange,
   }: {
     machine: string;
     snapshotRef?: { current: (() => HTMLCanvasElement | null) | null };
     captureRef?: { current: (() => Promise<HTMLCanvasElement | null>) | null };
     onSurfaceChange?: (active: boolean) => void;
+    onStateChange?: (state: 'fault' | 'fixed') => void;
   }) => {
     if (snapshotRef) snapshotRef.current = () => overlayCanvas;
     return (
@@ -49,9 +51,33 @@ vi.mock('../MachineOverlayView', () => ({
         <button type="button" onClick={() => onSurfaceChange?.(false)}>
           end surface
         </button>
+        <button type="button" onClick={() => onStateChange?.('fixed')}>
+          set fixed
+        </button>
       </>
     );
   },
+}));
+
+const liveStart = vi.fn();
+
+vi.mock('../../../hooks/useCopilotLive', () => ({
+  useCopilotLive: vi.fn(() => ({
+    active: false,
+    orb: 'idle',
+    caption: '',
+    heard: '',
+    activity: null,
+    error: null,
+    level: 0,
+    micOn: true,
+    cameraOn: true,
+    setMicOn: vi.fn(),
+    setCameraOn: vi.fn(),
+    start: liveStart,
+    exit: vi.fn(),
+    finish: vi.fn(),
+  })),
 }));
 
 vi.mock('../../../hooks/useOemManual', () => ({
@@ -87,7 +113,9 @@ class FakeWebSocket {
 
   emit(msg: Record<string, unknown>): void {
     act(() => {
-      this.onmessage?.({ data: JSON.stringify({ interrupted: false, timestamp: '10:00:00', ...msg }) } as MessageEvent<string>);
+      this.onmessage?.({
+        data: JSON.stringify({ interrupted: false, timestamp: '10:00:00', ...msg }),
+      } as MessageEvent<string>);
     });
   }
 }
@@ -209,9 +237,7 @@ describe('MobileFixLive with the real camera', () => {
     fireEvent.click(screen.getByRole('button', { name: /What is wrong\?/ }));
 
     expect(grab).not.toHaveBeenCalled();
-    expect(ws.sent).toEqual([
-      { type: 'user_turn', text: 'What is the defect on CNC-02 and what is causing it?' },
-    ]);
+    expect(ws.sent).toEqual([{ type: 'user_turn', text: 'What is the defect on CNC-02 and what is causing it?' }]);
   });
 
   it('lays the 3D machine over the same camera screen and keeps the camera and Copilot on', async () => {
@@ -242,9 +268,7 @@ describe('MobileFixLive with the real camera', () => {
     expect(send.disabled).toBe(false);
     fireEvent.submit(input.form as HTMLFormElement);
 
-    expect(ws.sent).toEqual([
-      { type: 'user_turn', text: 'Is this chip on the insert normal?', image_base64: 'FRAME' },
-    ]);
+    expect(ws.sent).toEqual([{ type: 'user_turn', text: 'Is this chip on the insert normal?', image_base64: 'FRAME' }]);
     expect(input.value).toBe('');
     // Locked while the reply streams.
     expect(input.disabled).toBe(true);
@@ -266,5 +290,25 @@ describe('MobileFixLive with the real camera', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'end surface' }));
     expect(vi.mocked(useCamera).mock.lastCall?.[0]).toBe(true);
+  });
+
+  it('live mode frames carry the machine state the technician switched to', async () => {
+    await renderReady();
+    fireEvent.click(screen.getByRole('button', { name: 'Talk to the Copilot live' }));
+    const getFrame = liveStart.mock.lastCall?.[0] as () => Promise<unknown>;
+    await expect(getFrame()).resolves.toEqual({ imageDataUrl: 'data:image/jpeg;base64,FRAME', arOverlay: false });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show CNC-02 in 3D over the camera' }));
+    await screen.findByTestId('ar-overlay');
+    await expect(getFrame()).resolves.toMatchObject({ arOverlay: true, arState: 'fault' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'set fixed' }));
+    await expect(getFrame()).resolves.toMatchObject({ arOverlay: true, arState: 'fixed' });
+
+    // Turning AR off and on again starts the machine back in its fault state.
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the CNC-02 3D model' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show CNC-02 in 3D over the camera' }));
+    await screen.findByTestId('ar-overlay');
+    await expect(getFrame()).resolves.toMatchObject({ arState: 'fault' });
   });
 });

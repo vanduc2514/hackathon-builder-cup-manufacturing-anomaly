@@ -16,8 +16,8 @@ from pydantic import ValidationError
 from starlette.websockets import WebSocketState
 
 from backend.agents.agent_technician_copilot import (
-    build_ar_overlay_note,
     build_copilot_live_config,
+    build_machine_view_note,
     run_live_tool_call,
     summarize_live_session,
 )
@@ -59,7 +59,8 @@ class LiveRelay:
         self.session: Any = None
         self.session_ready = asyncio.Event()
         self.resumption_handle: Optional[str] = None
-        self.ar_note_sent = False
+        # Machine condition last reported to Gemini for AR frames (None until the first one).
+        self.machine_view: Optional[str] = None
         # (role, text) with role "user" or "model"; consecutive chunks of one speaker are merged.
         self.transcript: list[tuple[str, str]] = []
 
@@ -102,16 +103,20 @@ class LiveRelay:
             return False
         jpeg = await asyncio.to_thread(normalize_image, image)
         session = await self._session()
-        if msg.ar_overlay and not self.ar_note_sent:
-            self.ar_note_sent = True
-            await session.send_client_content(
-                turns=types.Content(
-                    role="user",
-                    parts=[types.Part.from_text(text=build_ar_overlay_note(self.state))],
-                ),
-                turn_complete=False,
-            )
         await session.send_realtime_input(video=types.Blob(data=jpeg, mime_type=VIDEO_MIME))
+        if msg.ar_overlay:
+            view = msg.ar_state or "fault"
+            if view != self.machine_view:
+                self.machine_view = view
+                await session.send_client_content(
+                    turns=types.Content(
+                        role="user",
+                        parts=[
+                            types.Part.from_text(text=build_machine_view_note(self.state, view))
+                        ],
+                    ),
+                    turn_complete=False,
+                )
         return False
 
     async def pump_phone(self) -> str:

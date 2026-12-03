@@ -1551,6 +1551,10 @@ class CopilotLiveClientMessage(BaseModel):
     type: Literal["video_frame", "finish"]
     image_base64: Optional[str] = Field(default=None, max_length=3_000_000)
     ar_overlay: bool = False
+    ar_state: Optional[Literal["fault", "fixed"]] = Field(
+        default=None,
+        description="With ar_overlay: the 3D machine shows its fault or its repaired condition",
+    )
 
     @model_validator(mode="after")
     def _frame_has_image(self) -> "CopilotLiveClientMessage":

@@ -6,6 +6,7 @@ import { useGeminiLive, type LiveConnection, type SendOptions } from '../../hook
 import { useOemManual } from '../../hooks/useOemManual';
 import { CAMERA_FRAME_WIDTH, cameraPrompt, copilotPrompts, WORN_INSERT_PHOTO_URL, type CopilotPrompt } from './copilotPrompts';
 import CopilotLiveDock from './CopilotLiveDock';
+import type { MachineState } from '../../lib/ar/machineScene';
 import { defectImageFor } from './mobileData';
 
 interface MobileFixLiveProps {
@@ -70,6 +71,8 @@ export default function MobileFixLive({
   const [stepOpen, setStepOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(true);
   const [arOn, setArOn] = useState(false);
+  // Fault / Fixed state of the 3D machine (it mounts in the fault state each time AR turns on).
+  const arState = useRef<MachineState>('fault');
   const [question, setQuestion] = useState('');
   const [surfaceOn, setSurfaceOn] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -168,9 +171,14 @@ export default function MobileFixLive({
         resolve(null);
         return;
       }
-      grab((frame) =>
-        resolve(frame?.imageDataUrl ? { imageDataUrl: frame.imageDataUrl, arOverlay: Boolean(frame.arOverlay) } : null),
-      );
+      grab((frame) => {
+        if (!frame?.imageDataUrl) {
+          resolve(null);
+          return;
+        }
+        const arOverlay = Boolean(frame.arOverlay);
+        resolve({ imageDataUrl: frame.imageDataUrl, arOverlay, ...(arOverlay ? { arState: arState.current } : {}) });
+      });
     });
   const startLive = () => {
     if (!canLive) return;
@@ -240,6 +248,9 @@ export default function MobileFixLive({
             surfaceRootRef={rootRef}
             captureRef={surfaceCapture}
             onSurfaceChange={onSurfaceChange}
+            onStateChange={(s) => {
+              arState.current = s;
+            }}
           />
         </Suspense>
       )}
@@ -261,7 +272,10 @@ export default function MobileFixLive({
         </div>
         <button
           className={`m-ar-launch ${arOn ? 'on' : ''}`}
-          onClick={() => setArOn((on) => !on)}
+          onClick={() => {
+            arState.current = 'fault';
+            setArOn((on) => !on);
+          }}
           aria-pressed={arOn}
           aria-label={arOn ? `Hide the ${order.machine} 3D model` : `Show ${order.machine} in 3D over the camera`}
           id="m-live-toggle-ar"

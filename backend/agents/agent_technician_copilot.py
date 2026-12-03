@@ -228,6 +228,148 @@ async def stream_copilot_reply(
 
 
 # =============================================================================
+# Copilot live mode: Gemini Live API voice session (audio in, audio out)
+# =============================================================================
+
+LIVE_SEARCH_TOOL = "search_sop"
+LIVE_SUMMARY_TEMPERATURE = 0.2
+LIVE_SUMMARY_MAX_OUTPUT_TOKENS = 400
+LIVE_SUMMARY_TRANSCRIPT_TURNS = 60
+NO_OEM_PROCEDURE = "No OEM repair procedure is on file for this machine."
+
+LIVE_RULES = """LIVE CONVERSATION RULES:
+1. You are in a live voice call. Do not speak until the technician speaks to you.
+2. QUESTIONS COME FIRST: whenever the technician asks something (a torque, a tool, a part number, a tolerance, a measurement limit, what something means), answer that question directly in your first sentence. Take the value from the OEM procedure or the incident context and name the source. If it is not there, call the search_sop tool. If it is still not documented, say there is no documented value.
+3. If the technician confirms a step and asks a question in the same turn (for example "Done. What is the torque?"), first answer the question, then give the next step.
+4. GUIDING THE PROCEDURE: when asked how to fix the machine, or when the technician confirms the current step, give only the next single step of the OEM procedure, then wait. The one-step rule is about pacing the procedure; never use it as a reason to skip or postpone a question.
+5. Keep track of the current step from the conversation. If asked to repeat, repeat the current step. If asked how many steps are left, answer from the procedure.
+6. You may see the technician's camera view. Only describe what it actually shows, and say so if you cannot see the part.
+7. After the last step, tell the technician to tap Finish repair."""
+
+SEARCH_SOP_DECLARATION = types.FunctionDeclaration(
+    name=LIVE_SEARCH_TOOL,
+    description=(
+        "Searches the OEM manuals and SOPs for the incident machine. Use it for torque values, "
+        "part numbers, tolerances or any procedure detail not already in your instructions."
+    ),
+    parameters=types.Schema(
+        type=types.Type.OBJECT,
+        properties={
+            "query": types.Schema(
+                type=types.Type.STRING,
+                description="What to look up, e.g. 'T07 insert clamp screw torque'.",
+            )
+        },
+        required=["query"],
+    ),
+)
+
+
+def build_oem_procedure_context(equipment_id: str) -> str:
+    """Renders the machine's OEM repair checkpoints as a numbered procedure for the prompt."""
+    manual = get_oem_repair_manual(equipment_id)
+    if manual is None or not manual.checkpoints:
+        return NO_OEM_PROCEDURE
+    lines = [f"{manual.manual_title or manual.title} ({manual.citation})"]
+    for cp in manual.checkpoints:
+        line = f"Step {cp.step_number}: {cp.title}. {cp.instruction}"
+        if cp.metric_name and cp.target_threshold is not None:
+            line += (
+                f" Target: {cp.metric_name} {cp.comparator or '<='} "
+                f"{cp.target_threshold:g}{f' {cp.unit}' if cp.unit else ''}."
+            )
+        lines.append(f"{line} [{cp.citation}]")
+    return "\n".join(lines)
+
+
+def build_copilot_live_instruction(state: IncidentState) -> str:
+    """System instruction of a live session: persona, incident board, OEM procedure, live rules."""
+    equipment_id = state.suspect_machine or "CNC-02"
+    return (
+        f"{build_technician_copilot_system_prompt(equipment_id)}\n"
+        f"INCIDENT CONTEXT:\n{build_copilot_incident_context(state)}\n\n"
+        f"OEM REPAIR PROCEDURE:\n{build_oem_procedure_context(equipment_id)}\n\n"
+        f"{LIVE_RULES}\n"
+    )
+
+
+def build_copilot_live_config(
+    state: IncidentState, resumption_handle: str | None = None
+) -> types.LiveConnectConfig:
+    """Gemini Live session config: spoken replies with transcripts, the SOP tool and resumption."""
+    speech_config = None
+    if settings.copilot_live_voice:
+        speech_config = types.SpeechConfig(
+            voice_config=types.VoiceConfig(
+                prebuilt_voice_config=types.PrebuiltVoiceConfig(
+                    voice_name=settings.copilot_live_voice
+                )
+            )
+        )
+    return types.LiveConnectConfig(
+        response_modalities=[types.Modality.AUDIO],
+        system_instruction=types.Content(
+            parts=[types.Part.from_text(text=build_copilot_live_instruction(state))]
+        ),
+        tools=[types.Tool(function_declarations=[SEARCH_SOP_DECLARATION])],
+        input_audio_transcription=types.AudioTranscriptionConfig(),
+        output_audio_transcription=types.AudioTranscriptionConfig(),
+        session_resumption=types.SessionResumptionConfig(handle=resumption_handle),
+        context_window_compression=types.ContextWindowCompressionConfig(
+            sliding_window=types.SlidingWindow()
+        ),
+        speech_config=speech_config,
+    )
+
+
+async def run_live_tool_call(
+    state: IncidentState, name: str | None, args: dict[str, Any] | None
+) -> dict[str, Any]:
+    """Runs one tool the live model asked for; problems come back as an `error` result."""
+    if name != LIVE_SEARCH_TOOL:
+        return {"error": f"Unknown tool: {name}"}
+    query = str((args or {}).get("query") or "").strip()
+    if not query:
+        return {"error": "query is required"}
+    return {"result": await fetch_copilot_sop_context(state, query)}
+
+
+def build_live_summary_prompt(state: IncidentState, transcript: list[tuple[str, str]]) -> str:
+    """Prompt asking for repair notes from a live session transcript."""
+    lines = "\n".join(
+        f"{'Technician' if role == 'user' else 'Copilot'}: {text}"
+        for role, text in transcript[-LIVE_SUMMARY_TRANSCRIPT_TURNS:]
+    )
+    return (
+        "Write the repair notes for this maintenance job from the voice conversation below. "
+        "Use 3 to 5 short lines, each starting with '- ', in plain English. List only work the "
+        "technician confirmed doing and the measurements they reported, with units. Do not add "
+        "steps or values that are not in the conversation.\n\n"
+        f"Machine: {state.suspect_machine or 'unknown'}; tool: {state.suspect_tool or 'unknown'}\n"
+        f"Conversation:\n{lines}"
+    )
+
+
+async def summarize_live_session(
+    state: IncidentState, transcript: list[tuple[str, str]], client: Any | None = None
+) -> str:
+    """One Gemini call turning the live transcript into repair notes; empty without a transcript."""
+    if not any(text.strip() for _, text in transcript):
+        return ""
+    gemini_client = client or get_gemini_client()
+    logger.info("gemini_call kind=copilot_live_summary model=%s", settings.gemini_model)
+    response = await gemini_client.aio.models.generate_content(
+        model=settings.gemini_model,
+        contents=build_live_summary_prompt(state, transcript),
+        config=types.GenerateContentConfig(
+            temperature=LIVE_SUMMARY_TEMPERATURE,
+            max_output_tokens=LIVE_SUMMARY_MAX_OUTPUT_TOKENS,
+        ),
+    )
+    return (response.text or "").strip()
+
+
+# =============================================================================
 # Helper Utilities & Grounding Checks
 # =============================================================================
 

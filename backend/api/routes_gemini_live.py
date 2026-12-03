@@ -304,7 +304,7 @@ async def ingest_evidence_frame(image_bytes: bytes, filename: str) -> Optional[s
     return None
 
 
-def _is_image(raw_bytes: bytes) -> bool:
+def is_image_bytes(raw_bytes: bytes) -> bool:
     return (
         raw_bytes.startswith(b"\xff\xd8\xff")
         or raw_bytes.startswith(b"\x89PNG")
@@ -339,7 +339,7 @@ async def handle_user_turn(
         except (binascii.Error, ValueError):
             await send_error(websocket, session, "Invalid camera frame: not base64.")
             return
-        if not _is_image(image_bytes):
+        if not is_image_bytes(image_bytes):
             await send_error(websocket, session, "Invalid camera frame: not a JPEG, PNG or WebP.")
             return
     elif turn.preset_id:
@@ -387,7 +387,7 @@ async def gemini_live_websocket(
             # Binary frame: a raw camera image, attached as field evidence and shown to Gemini.
             if message.get("bytes"):
                 raw_bytes = message["bytes"]
-                if not _is_image(raw_bytes):
+                if not is_image_bytes(raw_bytes):
                     await send_error(websocket, session, "Unsupported binary frame: send a JPEG, PNG or WEBP image.")
                     continue
                 evidence_error = await ingest_evidence_frame(raw_bytes, "mobile_camera_frame.jpg")

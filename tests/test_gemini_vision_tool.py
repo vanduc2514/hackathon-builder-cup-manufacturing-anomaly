@@ -205,3 +205,22 @@ def test_upload_incident_evidence_endpoint():
     state = blackboard.get_state()
     assert state.visual_evidence is not None
     assert state.visual_evidence.filename == "evidence_upload.jpg"
+
+
+def test_get_gemini_client_location_overrides_the_vertex_region(monkeypatch):
+    from google import genai
+
+    from backend.tools import gemini_vision_tool
+
+    calls = []
+    monkeypatch.setattr(genai, "Client", lambda **kwargs: calls.append(kwargs) or kwargs)
+    for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(gemini_vision_tool.settings, "gemini_api_key", None)
+    monkeypatch.setenv("GCP_PROJECT_ID", "proj")
+    monkeypatch.setenv("GCP_REGION", "asia-southeast1")
+
+    gemini_vision_tool.get_gemini_client()
+    gemini_vision_tool.get_gemini_client(location="us-central1")
+    assert [c["location"] for c in calls] == ["asia-southeast1", "us-central1"]
+    assert all(c["vertexai"] and c["project"] == "proj" for c in calls)

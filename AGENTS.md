@@ -27,7 +27,8 @@ This file is the authoritative reference for AI coding agents and human contribu
 │   │   ├── routes_incidents.py # SSE stream + incident read endpoints
 │   │   ├── routes_simulation.py# Demo inject / reset endpoints
 │   │   ├── routes_auth.py      # Public login + demo-account endpoints
-│   │   └── routes_gemini_live.py
+│   │   ├── routes_gemini_live.py
+│   │   └── routes_copilot_live.py # Copilot live mode: WS relay phone ↔ Gemini Live API (voice + camera)
 │   ├── core/                   # Shared primitives (import freely)
 │   │   ├── models.py           # Pydantic schemas — single source of truth
 │   │   ├── blackboard.py       # Reactive shared state (asyncio + SSE)
@@ -63,6 +64,7 @@ This file is the authoritative reference for AI coding agents and human contribu
 │   │   └── package.json
 │   ├── mobile/                 # Technician mobile app (:3001)
 │   │   ├── src/
+│   │   │   ├── lib/audio/      # Copilot live mode mic capture (AudioWorklet → PCM16 16 kHz) and 24 kHz voice playback
 │   │   │   └── lib/ar/         # three.js broken-machine scene drawn over the Fix Live camera feed, model registry (faultModels.ts), surface AR: in-page WebXR hit-test placement in Fix Live (surfaceSession.ts, Android Chrome) with native fallback via model-viewer (surfaceAr.ts: Quick Look / Scene Viewer)
 │   │   ├── public/models/      # CC-BY GLB machine models (credited in Settings and README)
 │   │   ├── vite.config.ts      # Dev proxy: /api (+ WebSocket) → $API_PROXY_TARGET
@@ -333,6 +335,7 @@ Agents should never violate these:
    - Read-only agent tool lookups (BigQuery, RAG, Gemini) are data queries, not incident I/O.
    - Data-plane ingestion: Pub/Sub → BigQuery raw telemetry/traceability storage.
    - Technician Copilot ↔ technician chat (`/api/gemini-live/ws`): each tapped prompt gets a real streamed Gemini reply, spoken by the phone browser. A `user_turn` may carry a live camera frame (`image_base64`) that only goes to Gemini with the question; camera frames reach the board only through `Orchestrator.attach_evidence` (evidence upload / `realtime_input`).
+   - Copilot live mode (`/api/gemini-live/voice`): the backend relays the technician's microphone audio and one camera frame per second to a Gemini Live API session and streams the spoken reply back; audio, frames and the end-of-session summary only go to Gemini and the phone (the summary pre-fills the repair notes), never to the Blackboard. The repair is still submitted through the existing repair-done flow.
    - `adk web` / `adk run` run `incident_workflow` without the `Orchestrator` runner (no single-flight/cancel); dev only, separate process and Blackboard.
 3. **Incidents close on product evidence only.** The orchestrator transitions to `closed` only after `verification_count >= verification_target`. Shift-leader approval (`approved`) is accepted only on a `closed` incident. Do not shortcut this.
 4. **Development parity & mock fallback.** `backend/tools/bigquery_tool.py` connects to `goccy/bigquery-emulator` (via `BIGQUERY_EMULATOR_HOST`) for high-fidelity SQL testing in dev, or falls back to local mock data when no emulator or GCP credentials are present. Neither local dev nor automated CI should ever fail due to missing cloud credentials.

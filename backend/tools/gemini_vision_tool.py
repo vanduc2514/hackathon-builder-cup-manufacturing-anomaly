@@ -61,8 +61,12 @@ def is_gemini_vision_available() -> bool:
     return has_gcp_project and has_creds
 
 
-def get_gemini_client() -> Any:
-    """Initializes and returns a Google Gen AI client."""
+def get_gemini_client(location: str | None = None) -> Any:
+    """Initializes and returns a Google Gen AI client.
+
+    `location` overrides the Vertex AI region (ignored with an API key), e.g. for models that
+    are only served in some regions.
+    """
     from google import genai
 
     api_key = (
@@ -78,7 +82,7 @@ def get_gemini_client() -> Any:
         or os.environ.get("GOOGLE_CLOUD_PROJECT")
         or settings.gcp_project_id
     )
-    region = os.environ.get("GCP_REGION") or settings.gcp_region
+    region = location or os.environ.get("GCP_REGION") or settings.gcp_region
     return genai.Client(vertexai=True, project=project_id, location=region)
 
 

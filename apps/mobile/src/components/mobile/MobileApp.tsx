@@ -126,6 +126,8 @@ function statusNotification(incident: IncidentState): NewNotification | null {
 /** Technician mobile app shell: tab state, Work List navigation stack, and shared data. */
 export default function MobileApp({ incident, history }: MobileAppProps): React.ReactElement {
   const [tab, setTab] = useState<MobileTab>('work-list');
+  // Copilot live mode is on in Fix Live: the bottom nav is hidden so the live dock owns the screen.
+  const [liveMode, setLiveMode] = useState(false);
   const [workTab, setWorkTab] = useState<WorkStage>('active');
   const [stack, setStack] = useState<Route[]>([]);
   const session = useSession();
@@ -469,6 +471,7 @@ export default function MobileApp({ incident, history }: MobileAppProps): React.
             voiceGuidance={profile.voiceGuidance}
             onExit={pop}
             onSubmit={(notes) => submitRepair(order, notes)}
+            onLiveModeChange={setLiveMode}
           />
         );
       case 'status':
@@ -527,7 +530,9 @@ export default function MobileApp({ incident, history }: MobileAppProps): React.
         </div>
       )}
 
-      <MobileNav activeTab={tab} onTabChange={handleTab} notificationCount={unread} onDark={fullScreen} />
+      {!(liveMode && route?.name === 'live') && (
+        <MobileNav activeTab={tab} onTabChange={handleTab} notificationCount={unread} onDark={fullScreen} />
+      )}
     </div>
   );
 }

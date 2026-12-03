@@ -238,7 +238,7 @@ LIVE_SUMMARY_TRANSCRIPT_TURNS = 60
 NO_OEM_PROCEDURE = "No OEM repair procedure is on file for this machine."
 
 LIVE_RULES = """LIVE CONVERSATION RULES:
-1. You are in a live voice call. Do not speak until the technician speaks to you.
+1. You are in a live voice call in English. Do not speak until the technician speaks to you. Always reply in English, even if the technician's words were heard as another language.
 2. QUESTIONS COME FIRST: whenever the technician asks something (a torque, a tool, a part number, a tolerance, a measurement limit, what something means), answer that question directly in your first sentence. Take the value from the OEM procedure or the incident context and name the source. If it is not there, call the search_sop tool. If it is still not documented, say there is no documented value.
 3. If the technician confirms a step and asks a question in the same turn (for example "Done. What is the torque?"), first answer the question, then give the next step.
 4. GUIDING THE PROCEDURE: when asked how to fix the machine, or when the technician confirms the current step, give only the next single step of the OEM procedure, then wait. The one-step rule is about pacing the procedure; never use it as a reason to skip or postpone a question.
@@ -296,29 +296,30 @@ def build_copilot_live_instruction(state: IncidentState) -> str:
 def build_copilot_live_config(
     state: IncidentState, resumption_handle: str | None = None
 ) -> types.LiveConnectConfig:
-    """Gemini Live session config: spoken replies with transcripts, the SOP tool and resumption."""
-    speech_config = None
+    """Gemini Live session config: spoken replies with transcripts, the SOP tool and resumption.
+
+    Speech recognition and the spoken reply are pinned to `COPILOT_LANGUAGE`: with automatic
+    detection, short or noisy English was transcribed as other languages.
+    """
+    voice_config = None
     if settings.copilot_live_voice:
-        speech_config = types.SpeechConfig(
-            voice_config=types.VoiceConfig(
-                prebuilt_voice_config=types.PrebuiltVoiceConfig(
-                    voice_name=settings.copilot_live_voice
-                )
-            )
+        voice_config = types.VoiceConfig(
+            prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=settings.copilot_live_voice)
         )
+    transcription = types.AudioTranscriptionConfig(language_codes=[COPILOT_LANGUAGE])
     return types.LiveConnectConfig(
         response_modalities=[types.Modality.AUDIO],
         system_instruction=types.Content(
             parts=[types.Part.from_text(text=build_copilot_live_instruction(state))]
         ),
         tools=[types.Tool(function_declarations=[SEARCH_SOP_DECLARATION])],
-        input_audio_transcription=types.AudioTranscriptionConfig(),
-        output_audio_transcription=types.AudioTranscriptionConfig(),
+        input_audio_transcription=transcription,
+        output_audio_transcription=transcription,
         session_resumption=types.SessionResumptionConfig(handle=resumption_handle),
         context_window_compression=types.ContextWindowCompressionConfig(
             sliding_window=types.SlidingWindow()
         ),
-        speech_config=speech_config,
+        speech_config=types.SpeechConfig(language_code=COPILOT_LANGUAGE, voice_config=voice_config),
     )
 
 

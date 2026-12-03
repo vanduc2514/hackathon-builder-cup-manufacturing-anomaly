@@ -179,6 +179,10 @@ def test_live_config_speaks_with_transcripts_tool_and_resumption() -> None:
     assert config.input_audio_transcription is not None
     assert config.output_audio_transcription is not None
     assert config.session_resumption.handle == "h-1"
+    # Recognition and the spoken reply are pinned to English (no auto language detection).
+    assert config.input_audio_transcription.language_codes == ["en-US"]
+    assert config.output_audio_transcription.language_codes == ["en-US"]
+    assert config.speech_config.language_code == "en-US"
     names = [d.name for t in config.tools for d in t.function_declarations]
     assert names == [copilot_mod.LIVE_SEARCH_TOOL]
 

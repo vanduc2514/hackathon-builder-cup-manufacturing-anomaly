@@ -13,6 +13,8 @@ interface MobileFixLiveProps {
   voiceGuidance: boolean;
   onExit: () => void;
   onSubmit: (notes: string) => void;
+  /** Live mode switched on or off (also `false` on unmount): the app hides its bottom nav while live. */
+  onLiveModeChange?: (active: boolean) => void;
 }
 
 // three.js is only downloaded when the technician first switches the 3D overlay on.
@@ -52,7 +54,13 @@ const CONNECTION_LABEL: Record<LiveConnection, string> = {
  * asked, sees the camera (and AR) view once a second, and Finish repair opens the repair sheet
  * with notes summarised from the conversation.
  */
-export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }: MobileFixLiveProps): React.ReactElement {
+export default function MobileFixLive({
+  order,
+  voiceGuidance,
+  onExit,
+  onSubmit,
+  onLiveModeChange,
+}: MobileFixLiveProps): React.ReactElement {
   const { steps: dynamicSteps, loading: manualLoading } = useOemManual(order.machine);
   const steps = order.steps.length > 0 ? order.steps : dynamicSteps;
   const isLiveOrder = Boolean(order.live);
@@ -68,6 +76,12 @@ export default function MobileFixLive({ order, voiceGuidance, onExit, onSubmit }
   const overlaySnapshot = useRef<(() => HTMLCanvasElement | null) | null>(null);
   const surfaceCapture = useRef<(() => Promise<HTMLCanvasElement | null>) | null>(null);
   const live = useCopilotLive();
+  const liveModeChange = useRef(onLiveModeChange);
+  liveModeChange.current = onLiveModeChange;
+  useEffect(() => {
+    liveModeChange.current?.(live.active);
+  }, [live.active]);
+  useEffect(() => () => liveModeChange.current?.(false), []);
   const [finishing, setFinishing] = useState(false);
   const [finishedLive, setFinishedLive] = useState(false);
   // Latest `withFrame` (it closes over the AR state), read by the live mode frame timer.

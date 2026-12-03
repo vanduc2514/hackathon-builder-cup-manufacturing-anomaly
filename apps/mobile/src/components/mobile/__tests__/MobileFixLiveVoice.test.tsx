@@ -186,6 +186,20 @@ describe('MobileFixLive live mode', () => {
     expect(live.exit).toHaveBeenCalled();
   });
 
+  it('reports live mode so the app can hide its bottom nav', async () => {
+    const onLiveModeChange = vi.fn();
+    const props = { order, voiceGuidance: true, onExit: vi.fn(), onSubmit: vi.fn(), onLiveModeChange };
+    const view = render(<MobileFixLive {...props} />);
+    expect(onLiveModeChange).toHaveBeenLastCalledWith(false);
+
+    Object.assign(live, { active: true, orb: 'listening' });
+    view.rerender(<MobileFixLive {...props} />);
+    expect(onLiveModeChange).toHaveBeenLastCalledWith(true);
+
+    view.unmount();
+    expect(onLiveModeChange).toHaveBeenLastCalledWith(false);
+  });
+
   it('shows the Copilot caption and lookup activity', async () => {
     const view = await renderReady();
     Object.assign(live, {

@@ -161,7 +161,10 @@ def test_live_instruction_has_incident_oem_procedure_and_one_step_rule() -> None
     text = copilot_mod.build_copilot_live_instruction(state)
     assert "T07 worn" in text
     assert "Step 1:" in text and "p.112" in text
-    assert "ONLY the next step" in text
+    assert "QUESTIONS COME FIRST" in text
+    assert "first answer the question, then give the next step" in text
+    assert "never use it as a reason to skip" in text
+    assert "only the next single step" in text
     assert "Finish repair" in text
 
 

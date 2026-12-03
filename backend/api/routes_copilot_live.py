@@ -214,7 +214,7 @@ async def copilot_live_websocket(websocket: WebSocket) -> None:
         return
 
     relay = LiveRelay(websocket, blackboard.get_state())
-    client = get_gemini_client()
+    client = get_gemini_client(location=settings.copilot_live_location)
     phone = asyncio.create_task(relay.pump_phone())
     outcome = "ended"
     try:
@@ -232,7 +232,9 @@ async def copilot_live_websocket(websocket: WebSocket) -> None:
 
     if outcome == "finish":
         try:
-            summary = await summarize_live_session(relay.state, relay.transcript, client)
+            summary = await summarize_live_session(
+                relay.state, relay.transcript, get_gemini_client()
+            )
         except Exception as exc:
             logger.error("Copilot live summary failed: %s", exc, exc_info=True)
             summary = ""

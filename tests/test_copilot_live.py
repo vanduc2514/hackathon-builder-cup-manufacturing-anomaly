@@ -122,8 +122,16 @@ def incident(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(live_mod, "is_gemini_vision_available", lambda: True)
 
 
-def _use(monkeypatch: pytest.MonkeyPatch, fake: FakeLiveClient) -> None:
-    monkeypatch.setattr(live_mod, "get_gemini_client", lambda: fake)
+def _use(monkeypatch: pytest.MonkeyPatch, fake: FakeLiveClient) -> list[dict[str, Any]]:
+    """Serves `fake` for every client request; returns the kwargs of each request."""
+    requests: list[dict[str, Any]] = []
+
+    def get_client(**kwargs: Any) -> FakeLiveClient:
+        requests.append(kwargs)
+        return fake
+
+    monkeypatch.setattr(live_mod, "get_gemini_client", get_client)
+    return requests
 
 
 def _receive_until(ws: Any, msg_type: str) -> list[Any]:
@@ -230,7 +238,7 @@ def test_audio_is_relayed_both_ways_with_transcripts_and_summary(
     ]
     session = FakeLiveSession([turn])
     fake = FakeLiveClient([session])
-    _use(monkeypatch, fake)
+    requests = _use(monkeypatch, fake)
     with client.websocket_connect(VOICE_URL) as ws:
         assert ws.receive_json()["type"] == "setup_complete"
         ws.send_bytes(b"\x00\x10" * 160)
@@ -245,6 +253,8 @@ def test_audio_is_relayed_both_ways_with_transcripts_and_summary(
     assert audio.mime_type == live_mod.AUDIO_IN_MIME and audio.data == b"\x00\x10" * 160
     prompt = fake.summary_calls[0]["contents"]
     assert "Technician: How do I fix it?" in prompt
+    # Live runs in the Live-capable region; the summary uses the default client.
+    assert requests == [{"location": settings.copilot_live_location}, {}]
 
 
 def test_interruption_is_forwarded(

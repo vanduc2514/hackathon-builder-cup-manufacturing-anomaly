@@ -115,9 +115,11 @@ class Settings(BaseSettings):
     ai_provider: Literal["ollama", "gemini", "mock"] = "mock"
     ollama_model: str = "gemma2:2b"
     gemini_model: str = "gemini-3.5-flash"
-    # Copilot live mode (`WS /api/gemini-live/voice`): audio-to-audio Gemini Live API model and
-    # its prebuilt voice (None keeps the model default).
-    copilot_live_model: str = "gemini-3.1-flash-live-preview"
+    # Copilot live mode (`WS /api/gemini-live/voice`): audio-to-audio Gemini Live API model, the
+    # Vertex AI region serving it (Live models are not served from "global" or asia-southeast1)
+    # and its prebuilt voice (None keeps the model default).
+    copilot_live_model: str = "gemini-3.8-live"
+    copilot_live_location: str = "us-central1"
     copilot_live_voice: str | None = None
     google_genai_use_vertexai: bool = False
 
